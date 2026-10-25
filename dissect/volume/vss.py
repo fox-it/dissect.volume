@@ -514,12 +514,28 @@ class BlockDescriptor:
 # libvshadow_store_descriptor_read_buffer
 
 
+def _add_to_chain(chain: dict[int, int], offset: int) -> None:
+    """Add the block at ``offset`` to the ``chain`` of blocks read so far.
+
+    Raises an error if it is, or overlaps, a block already read: a chain that loops would be followed forever, and
+    blocks that overlap would give many times the data that the volume holds.
+    """
+    index = offset // BLOCK_SIZE
+    for other in (chain.get(i) for i in (index - 1, index, index + 1)):
+        if other is not None and abs(other - offset) < BLOCK_SIZE:
+            raise Error(f"VSS block chain comes back to the block at offset {other} (at offset {offset})")
+    chain[index] = offset
+
+
 def read_block(fh: BinaryIO, offset: int, struct: type[Structure]) -> tuple[Structure, bytes]:
     header, buf = read_block_data(fh, offset, struct)
 
     r = [buf]
+    chain = {}
+    _add_to_chain(chain, offset)
     offset = header.next_offset
     while offset != 0:
+        _add_to_chain(chain, offset)
         nheader, buf = read_block_data(fh, offset, struct)
         offset = nheader.next_offset
         r.append(buf)
