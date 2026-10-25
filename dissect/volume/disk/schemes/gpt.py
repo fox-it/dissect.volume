@@ -11,6 +11,9 @@ from dissect.volume.exceptions import DiskError
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+# The usual array is 16 KiB (128 entries of 128 bytes)
+MAX_PARTITION_ARRAY_SIZE = 4 * 1024 * 1024
+
 
 class GPT:
     """GUID Partition Table."""
@@ -30,6 +33,14 @@ class GPT:
         self.gpt = c_gpt.GPT_HEADER(fh)
         if self.gpt.signature != b"EFI PART":
             raise DiskError(f"Invalid GPT signature, expected 'EFI PART', got {self.gpt.signature!r}.")
+
+        # The entry array is read entry by entry: an entry is 128 x 2^n bytes (the UEFI specification), and a
+        # count from a damaged or crafted header (up to 2^32) is not read
+        entry_size, entry_count = self.gpt.partition_entry_size, self.gpt.partition_table_count
+        if entry_count and (entry_size < 128 or entry_size & (entry_size - 1)):
+            raise DiskError(f"Invalid GPT partition entry size: {entry_size}")
+        if entry_size * entry_count > MAX_PARTITION_ARRAY_SIZE:
+            raise DiskError(f"GPT partition entry array too large: {entry_count} entries of {entry_size} bytes")
 
         self.partitions: list[Partition] = list(self._partitions())
 
