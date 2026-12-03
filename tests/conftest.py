@@ -61,6 +61,11 @@ def gpt() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def gpt_backup() -> Iterator[BinaryIO]:
+    yield from open_file_gz("_data/disk/gpt_backup.bin.gz")
+
+
+@pytest.fixture
 def gpt_hybrid() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/gpt_hybrid.bin")
 

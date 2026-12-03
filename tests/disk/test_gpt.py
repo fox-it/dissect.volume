@@ -181,3 +181,51 @@ def test_gpt_esxi_no_name_xff(gpt_no_name_xff: BinaryIO) -> None:
 
     assert len(d.partitions) == 1
     assert d.partitions[0].name == ""
+
+
+@pytest.mark.parametrize(
+    ("offset", "size"),
+    [
+        pytest.param(512, 512, id="header"),
+        pytest.param(1024, 16384, id="entries"),
+        pytest.param(512, 512 + 16384, id="header-and-entries"),
+    ],
+)
+def test_gpt_backup(gpt_backup: BinaryIO, offset: int, size: int) -> None:
+    """Test that the backup GPT is used if the primary GPT is damaged."""
+    buf = bytearray(gpt_backup.read())
+    buf[offset : offset + size] = size * b"\xa5"
+
+    d = disk.Disk(io.BytesIO(buf))
+    assert isinstance(d.scheme, GPT)
+    assert d.sector_size == 512
+    assert [(p.number, p.offset, p.name) for p in d.partitions] == [(1, 0x8000, "boot"), (2, 0x80000, "root")]
+
+
+def test_gpt_backup_larger_disk(gpt_backup: BinaryIO) -> None:
+    """Test that the backup GPT is found if it's not at the end of the disk."""
+    buf = bytearray(gpt_backup.read() + 1024 * 1024 * b"\x00")
+    buf[1024 : 1024 + 16384] = 16384 * b"\xa5"
+
+    d = disk.Disk(io.BytesIO(buf))
+    assert [(p.number, p.offset, p.name) for p in d.partitions] == [(1, 0x8000, "boot"), (2, 0x80000, "root")]
+
+
+def test_gpt_backup_damaged(gpt_backup: BinaryIO) -> None:
+    """Test that the primary GPT is still used if the backup GPT is damaged too."""
+    buf = bytearray(gpt_backup.read())
+    buf[1024 + 56 : 1024 + 58] = b"x\x00"
+    buf[-512:] = 512 * b"\x00"
+
+    d = disk.Disk(io.BytesIO(buf))
+    assert [(p.number, p.offset, p.name) for p in d.partitions] == [(1, 0x8000, "xoot"), (2, 0x80000, "root")]
+
+
+def test_gpt_backup_stale(gpt_backup: BinaryIO, gpt_4k: BinaryIO) -> None:
+    """Test that a primary GPT is preferred over an old backup GPT for another sector size."""
+    buf = bytearray(gpt_backup.read())
+    data = gpt_4k.read()
+    buf[: len(data)] = data
+
+    d = disk.Disk(io.BytesIO(buf))
+    assert d.sector_size == 4096
