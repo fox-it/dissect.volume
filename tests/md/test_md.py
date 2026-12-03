@@ -129,6 +129,18 @@ def test_md_raid0_zones(md_raid0: list[BinaryIO]) -> None:
     assert len(fh.zones[1].devices) == 2
 
 
+@pytest.mark.parametrize("fixture", ["md_raid0_unequal", "md_raid0_original", "md_raid0_alternate"])
+def test_md_raid0_read_all_zones(fixture: str, request: pytest.FixtureRequest) -> None:
+    """Test reading the part of a RAID0 set that only exists on the larger members."""
+    vd = MD(request.getfixturevalue(fixture)).configurations[0].virtual_disks[0]
+
+    fh = vd.open()
+    assert len(fh.zones) == 2
+
+    for i in range(1, (vd.size // 4096) + 1):
+        assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
+
+
 def test_md_search_sb_none_size() -> None:
     fh = BytesIO()
     fh.size = None
