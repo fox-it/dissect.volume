@@ -59,7 +59,7 @@ class MDVirtualDisk(VirtualDisk):
             for _, disk in disk_map.values():
                 size += disk.size & ~(reference_disk.chunk_size - 1)
         elif reference_disk.level in (Level.RAID1, Level.RAID4, Level.RAID5, Level.RAID6, Level.RAID10):
-            size = reference_disk.sb.size * SECTOR_SIZE
+            size = _array_size(reference_disk)
         else:
             raise ValueError(
                 "Invalid MD RAID configuration: No valid RAID level found for the reference disk, found: %d",
@@ -139,6 +139,27 @@ class MDPhysicalDisk(PhysicalDisk):
         self.sectors = self.data_size
 
         super().__init__(fh, self.data_offset * SECTOR_SIZE, self.data_size * SECTOR_SIZE)
+
+
+def _array_size(disk: MDPhysicalDisk) -> int:
+    """Return the size in bytes of the RAID 1, 4, 5, 6 or 10 array that the given disk belongs to."""
+    # The super block has the size that is used of every disk: in sectors, or in KiB for version 0.90
+    disk_size = disk.sb.size * (SECTOR_SIZE if disk.sb.major_version == 1 else 1024)
+    if disk.level == Level.RAID1:
+        return disk_size
+
+    # Only whole chunks are used
+    chunks = disk_size // disk.chunk_size
+    if disk.level == Level.RAID10:
+        # Reference: raid10_size
+        near_copies = disk.layout & 0xFF
+        far_copies = (disk.layout >> 8) & 0xFF
+        chunks = chunks // far_copies * disk.raid_disks // near_copies
+    else:
+        # Reference: raid5_size
+        chunks *= disk.raid_disks - (2 if disk.level == Level.RAID6 else 1)
+
+    return chunks * disk.chunk_size
 
 
 def find_super_block(fh: BinaryIO) -> tuple[int | None, int | None, int | None]:
