@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+from binascii import crc32
 from typing import TYPE_CHECKING, BinaryIO
 from uuid import UUID
 
@@ -51,11 +53,22 @@ struct GPT_PARTITION {
 
 c_gpt = cstruct().load(gpt_def)
 
+# The partition table is usually 16 KiB
+MAX_TABLE_SIZE = 4 * 1024 * 1024
+
 
 class GPT:
-    """GUID Partition Table."""
+    """GUID Partition Table.
 
-    def __init__(self, fh: BinaryIO, sector_size: int = 512):
+    The backup GPT is used if the checksums of the primary GPT are incorrect and those of the backup are correct.
+
+    Args:
+        fh: File-like object of a disk containing a GPT.
+        sector_size: Sector size in bytes.
+        backup: Also use the backup GPT if there is no primary GPT header at all.
+    """
+
+    def __init__(self, fh: BinaryIO, sector_size: int = 512, *, backup: bool = False):
         self.fh = fh
         self.sector_size = sector_size
 
@@ -68,10 +81,48 @@ class GPT:
         fh.seek(gpt_part.offset)
 
         self.gpt = c_gpt.GPT_HEADER(fh)
+        if (backup or self.gpt.signature == b"EFI PART") and not self._is_valid(self.gpt, gpt_part.offset):
+            self.gpt = self._find_backup() or self.gpt
+
         if self.gpt.signature != b"EFI PART":
             raise DiskError(f"Invalid GPT signature, expected 'EFI PART', got {self.gpt.signature!r}.")
 
         self.partitions: list[Partition] = list(self._partitions())
+
+    def _is_valid(self, header: c_gpt.GPT_HEADER, offset: int) -> bool:
+        """Check the signature and the checksums of a GPT header and its partition table."""
+        if header.signature != b"EFI PART" or not 92 <= header.header_size <= self.sector_size:
+            return False
+
+        self.fh.seek(offset)
+        buf = bytearray(self.fh.read(header.header_size))
+        buf[16:20] = b"\x00" * 4  # The checksum is calculated with its own field set to zero
+        if crc32(buf) != header.crc32:
+            return False
+
+        table_size = header.partition_table_count * header.partition_entry_size
+        if not 0 < table_size <= MAX_TABLE_SIZE:
+            return False
+
+        self.fh.seek(header.lba_partition_array * self.sector_size)
+        return crc32(self.fh.read(table_size)) == header.partition_table_crc
+
+    def _find_backup(self) -> c_gpt.GPT_HEADER | None:
+        """Find a valid backup GPT header, where the primary header says it is or in the last sector."""
+        size = self.fh.size if getattr(self.fh, "size", None) is not None else self.fh.seek(0, io.SEEK_END)
+        last_lba = size // self.sector_size - 1
+
+        for lba in (self.gpt.backup_lba, last_lba):
+            if not 1 < lba <= last_lba:
+                continue
+
+            offset = lba * self.sector_size
+            self.fh.seek(offset)
+            header = c_gpt.GPT_HEADER(self.fh)
+            if header.current_lba == lba and self._is_valid(header, offset):
+                return header
+
+        return None
 
     def _partitions(self) -> Iterator[Partition]:
         # First iterate MBR partitions
