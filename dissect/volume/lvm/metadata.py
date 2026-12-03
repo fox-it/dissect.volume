@@ -13,9 +13,36 @@ from dissect.volume.dm.thin import ThinPool
 from dissect.volume.exceptions import LVM2Error
 from dissect.volume.lvm.c_lvm2 import SECTOR_SIZE
 from dissect.volume.lvm.physical import LVM2Device  # noqa: TC001
+from dissect.volume.raid.raid import PhysicalDisk, VirtualDisk
+from dissect.volume.raid.stream import Layout, Level
 
 if TYPE_CHECKING:
     from dissect.util.stream import RunlistStream
+
+# The RAID level and layout of the RAID segment types, the same as in the dm-raid target of the kernel
+RAID_TYPES = {
+    "raid0": (Level.RAID0, 0),
+    "raid0_meta": (Level.RAID0, 0),
+    "raid1": (Level.RAID1, 0),
+    "raid4": (Level.RAID5, Layout.PARITY_0),
+    "raid5": (Level.RAID5, Layout.LEFT_SYMMETRIC),
+    "raid5_la": (Level.RAID5, Layout.LEFT_ASYMMETRIC),
+    "raid5_ra": (Level.RAID5, Layout.RIGHT_ASYMMETRIC),
+    "raid5_ls": (Level.RAID5, Layout.LEFT_SYMMETRIC),
+    "raid5_rs": (Level.RAID5, Layout.RIGHT_SYMMETRIC),
+    "raid5_n": (Level.RAID5, Layout.PARITY_N),
+    "raid6": (Level.RAID6, Layout.ROTATING_ZERO_RESTART),
+    "raid6_zr": (Level.RAID6, Layout.ROTATING_ZERO_RESTART),
+    "raid6_nr": (Level.RAID6, Layout.ROTATING_N_RESTART),
+    "raid6_nc": (Level.RAID6, Layout.ROTATING_N_CONTINUE),
+    "raid6_la_6": (Level.RAID6, Layout.LEFT_ASYMMETRIC_6),
+    "raid6_ra_6": (Level.RAID6, Layout.RIGHT_ASYMMETRIC_6),
+    "raid6_ls_6": (Level.RAID6, Layout.LEFT_SYMMETRIC_6),
+    "raid6_rs_6": (Level.RAID6, Layout.RIGHT_SYMMETRIC_6),
+    "raid6_n_6": (Level.RAID6, Layout.PARITY_N_6),
+    "raid10": (Level.RAID10, 0),
+    "raid10_near": (Level.RAID10, 0),
+}
 
 
 @dataclass(init=False)
@@ -595,18 +622,53 @@ class VdoPoolSegment(Segment):
 
 @dataclass(init=False)
 class RAIDSegment(Segment):
-    device_count: int
-    stripe_count: int
-    region_size: int
-    stripe_size: int
-    writebehind: int
-    min_recovery_rate: int
-    max_recovery_rate: int
+    # LVM2 only writes the keys that apply to the RAID type, e.g. raid1 has no stripe_count or stripe_size and
+    # raid0 has no device_count or region_size
+    device_count: int | None
+    stripe_count: int | None
+    region_size: int | None
+    stripe_size: int | None
+    writebehind: int | None
+    min_recovery_rate: int | None
+    max_recovery_rate: int | None
 
     data_copies: int | None
     data_offset: int | None
     raids: list[str] | None
     raid0_lvs: list[str] | None
+
+    def open(self) -> BinaryIO:
+        lv = self._logical_volume
+        if self.type not in RAID_TYPES:
+            raise LVM2Error(f"Unsupported RAID type of logical volume {lv.name}: {self.type}")
+
+        if self.reshape_count:
+            # The start of the data can have moved, which is only stored in the metadata LVs
+            raise LVM2Error(f"Reshaped RAID logical volumes are not supported: {lv.name}")
+
+        level, layout = RAID_TYPES[self.type]
+        if level == Level.RAID10:
+            # One far copy, and the near copies that LVM2 calls data copies
+            layout = (1 << 8) | (self.data_copies or 2)
+
+        # The data of every disk is in an image LV, next to an LV with the RAID metadata
+        images = self.raid0_lvs or [image for _, image in self.raids]
+        disk_map = {}
+        for idx, image in enumerate(images):
+            try:
+                fh = lv._volume_group.logical_volumes[image].open()
+            except LVM2Error:
+                if level != Level.RAID1:
+                    raise
+                continue
+            disk_map[idx] = (0, PhysicalDisk(fh, 0, fh.size))
+
+        if not disk_map:
+            raise LVM2Error(f"No images available of RAID logical volume {lv.name}")
+
+        size = self.extent_count * lv._volume_group.extent_size * SECTOR_SIZE
+        stripe_size = (self.stripe_size or 0) * SECTOR_SIZE
+        return VirtualDisk(lv.name, lv.id, size, level, layout, stripe_size, len(images), disk_map).open()
 
     def _from_dict(self, obj: dict, name: str | None = None, parent: MetaBase | None = None) -> None:
         super()._from_dict(obj, name=name, parent=parent)
