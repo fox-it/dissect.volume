@@ -78,6 +78,10 @@ c_lvm: TypeAlias = _c_lvm
 
 SECTOR_SIZE: int
 
+MDA_HEADER_SIZE: int
+FMTT_MAGIC: bytes
+INITIAL_CRC: int
+
 LABEL_SCAN_SECTORS: int
 
 STATUS_FLAG_ALLOCATABLE: str

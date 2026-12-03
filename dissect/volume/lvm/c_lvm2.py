@@ -44,6 +44,11 @@ c_lvm = cstruct().load(lvm_def)
 
 SECTOR_SIZE = 512
 
+# The metadata text is stored in a circular buffer that starts after the mda_header sector
+MDA_HEADER_SIZE = 512
+FMTT_MAGIC = b" LVM2 x[5A%r0N*>"
+INITIAL_CRC = 0xF597A6CF
+
 LABEL_SCAN_SECTORS = 4
 
 STATUS_FLAG_ALLOCATABLE = "ALLOCATABLE"  # pv only
