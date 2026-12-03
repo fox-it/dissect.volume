@@ -44,10 +44,12 @@ class Disk:
             # There's a protective MBR, potentially GPT
             # Try to detect sector size until we find a valid GPT header
             # If the user provided a sector size, we only try that one, otherwise we try the most common ones
-            for guess in [512, 4096] if sector_size is None else [sector_size]:
+            # A lone backup GPT can be a leftover with another sector size, so only try those last
+            guesses = [512, 4096] if sector_size is None else [sector_size]
+            for backup, guess in [(backup, guess) for backup in (False, True) for guess in guesses]:
                 try:
                     self.fh.seek(0)
-                    self.scheme = GPT(self.fh, sector_size=guess)
+                    self.scheme = GPT(self.fh, sector_size=guess, backup=backup)
                     # Winner winner chicken dinner
                     self.sector_size = guess
                     break
