@@ -158,6 +158,14 @@ def md_90_raid1() -> Iterator[list[BinaryIO]]:
 
 
 @pytest.fixture
+def md_10_odd() -> Iterator[BinaryIO]:
+    # 4165 sector file on a loop device, not a multiple of 4K:
+    # mdadm --create --metadata=1.0 --level=1 --raid-devices=2 --assume-clean <dev> missing
+    # data area filled with the same block pattern as the other md fixtures
+    yield from open_file_gz("_data/md/md-10-odd.bin.gz")
+
+
+@pytest.fixture
 def ddf_raid0() -> Iterator[list[BinaryIO]]:
     yield from open_files_gz(
         ["_data/ddf/ddf-raid0-1.bin.gz", "_data/ddf/ddf-raid0-2.bin.gz", "_data/ddf/ddf-raid0-3.bin.gz"]
