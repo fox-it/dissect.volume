@@ -1,18 +1,40 @@
 from __future__ import annotations
 
 import ast
+import logging
+import os
 import re
+import zlib
 from bisect import bisect_right
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO, NamedTuple
 
 from dissect.util.stream import RunlistStream
 
 from dissect.volume.exceptions import LVM2Error
-from dissect.volume.lvm.c_lvm2 import LABEL_SCAN_SECTORS, SECTOR_SIZE, c_lvm
+from dissect.volume.lvm.c_lvm2 import (
+    FMTT_MAGIC,
+    INITIAL_CRC,
+    LABEL_SCAN_SECTORS,
+    MDA_HEADER_SIZE,
+    SECTOR_SIZE,
+    c_lvm,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+log = logging.getLogger(__name__)
+log.setLevel(os.getenv("DISSECT_LOG_LVM", "CRITICAL"))
+
+
+class MetadataCopy(NamedTuple):
+    """A copy of the volume group metadata read from one metadata area."""
+
+    metadata: dict
+    seqno: int
+    checksum_ok: bool
+    ignored: bool
 
 
 class LVM2Device:
@@ -61,17 +83,72 @@ class LVM2Device:
     def __repr__(self) -> str:
         return f"<LVMDevice id={self.id}, size={self.size:#x}>"
 
-    @cached_property
+    @property
     def metadata(self) -> dict | None:
-        if not self._metadata_areas:
+        """The volume group metadata stored on this device, or ``None`` if it holds none.
+
+        This is ``None`` for a device without metadata areas and for an orphan physical volume.
+        """
+        return self.metadata_copy.metadata if self.metadata_copy else None
+
+    @cached_property
+    def metadata_copy(self) -> MetadataCopy | None:
+        """The best copy of the volume group metadata in the metadata areas of this device.
+
+        Like LVM2, only the committed location (the first ``raw_locn``) of every metadata area is used, and
+        of all areas the copy with the highest sequence number wins. Copies with a valid checksum are preferred,
+        and areas that LVM2 flags as ignored are only used when no other area holds metadata, since LVM2 stops
+        updating them.
+        """
+        copies = []
+        for desc, (mda_header, raw_locns) in zip(self._metadata_area_descriptors, self._metadata_areas, strict=True):
+            if mda_header.magic != FMTT_MAGIC or not raw_locns:
+                # Damaged area or no metadata (e.g. an orphan physical volume)
+                continue
+
+            raw_locn = raw_locns[0]
+            if not raw_locn.offset and not raw_locn.size:
+                continue
+
+            text = self._read_metadata_text(desc.offset, mda_header.size, raw_locn)
+            try:
+                metadata = parse_metadata(text.rstrip(b"\x00").decode())
+                seqno = _volume_group(metadata)["seqno"]
+            except Exception as e:
+                log.warning("Unable to parse metadata area at %#x of %s", desc.offset, self)
+                log.debug("", exc_info=e)
+                continue
+
+            copies.append(
+                MetadataCopy(
+                    metadata,
+                    seqno,
+                    calc_crc(text) == raw_locn.checksum,
+                    bool(raw_locn.flags & c_lvm.RAW_LOCN_IGNORED),
+                )
+            )
+
+        if not copies:
             return None
 
-        # Only support the first metadata area for now
-        # Unsure when a second area is used
-        mda_header, raw_locn = self._metadata_areas[0]
+        return max(copies, key=lambda copy: (not copy.ignored, copy.checksum_ok, copy.seqno))
 
-        self.fh.seek(mda_header.start + raw_locn[0].offset)
-        return parse_metadata(self.fh.read(raw_locn[0].size - 1).decode())
+    def _read_metadata_text(self, area_offset: int, area_size: int, raw_locn: c_lvm.raw_locn) -> bytes:
+        """Read the metadata text of a ``raw_locn``, which may wrap around the end of the circular buffer."""
+        size = raw_locn.size
+        if raw_locn.offset + size > area_size:
+            # The text continues directly after the mda_header at the start of the area
+            wrap = raw_locn.offset + size - area_size
+            size -= wrap
+        else:
+            wrap = 0
+
+        self.fh.seek(area_offset + raw_locn.offset)
+        text = self.fh.read(size)
+        if wrap:
+            self.fh.seek(area_offset + MDA_HEADER_SIZE)
+            text += self.fh.read(wrap)
+        return text
 
     def read_sectors(self, sector: int, count: int) -> bytes:
         r = []
@@ -106,6 +183,19 @@ def _read_descriptors(
 ) -> list[c_lvm.disk_locn | c_lvm.raw_locn]:
     # Read an unspecified number of descriptors from the file handle, stopping on all zeros
     return ctype[None](fh)
+
+
+def calc_crc(buf: bytes, initial: int = INITIAL_CRC) -> int:
+    """Calculate the checksum LVM2 uses for its on-disk structures.
+
+    This is a CRC-32 with a custom initial value and without the final inversion.
+    """
+    return ~zlib.crc32(buf, ~initial & 0xFFFFFFFF) & 0xFFFFFFFF
+
+
+def _volume_group(metadata: dict) -> dict:
+    """Return the volume group section of parsed metadata."""
+    return next(value for value in metadata.values() if isinstance(value, dict))
 
 
 def parse_metadata(string: str) -> dict:
