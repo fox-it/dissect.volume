@@ -101,6 +101,14 @@ def bsd64() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def mbr_bsd_empty() -> Iterator[BinaryIO]:
+    # 6144 sectors, sfdisk: start=2048, size=1024, type=83 / start=3072, size=1024, type=a5 /
+    # start=4096, size=1024, type=7, the 0xa5 slice is all zeros (no disklabel)
+    # "PART1-START"/"PART1-LAST" and "PART3-START"/"PART3-LAST" in the first and last sectors of 1 and 3
+    yield from open_file_gz("_data/disk/mbr_bsd_empty.bin.gz")
+
+
+@pytest.fixture
 def dm_thin() -> Iterator[list[BinaryIO]]:
     yield from open_files_gz(["_data/dm/dm-thin-metadata.bin.gz", "_data/dm/dm-thin-data.bin.gz"])
 
