@@ -42,3 +42,21 @@ def test_apm_invalid() -> None:
     buf = io.BytesIO(512 * b"\x00")
     with pytest.raises(disk.DiskError):
         APM(buf)
+
+
+def test_apm_2k_blocks(apm_2k: BinaryIO) -> None:
+    d = disk.Disk(apm_2k)
+
+    assert isinstance(d.scheme, APM)
+    assert [(p.number, p.offset, p.size, p.type, p.name) for p in d.partitions] == [
+        (1, 1 * 2048, 63 * 2048, "Apple_partition_map", "Apple"),
+        (2, 64 * 2048, 128 * 2048, "Apple_HFS", "first"),
+        (3, 256 * 2048, 64 * 2048, "Apple_UNIX_SVR2", "second"),
+    ]
+    assert d.scheme.block_size == 2048
+
+    for partition in d.partitions[1:]:
+        fh = partition.open()
+        assert fh.read(512).startswith(f"PART{partition.number}-START".encode())
+        fh.seek(partition.size - 512)
+        assert fh.read(512).startswith(f"PART{partition.number}-LAST".encode())
