@@ -51,6 +51,19 @@ def lvm_inconsistent_sizes() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def lvm_striped() -> Iterator[list[BinaryIO]]:
+    # Three 2 MiB PVs of VG testvg_striped with 64 KiB extents, written by the LVM2 on-disk format and checked
+    # against the kernel's dm-striped mapping. Every 512-byte sector of an LV starts with "<lv:offset>".
+    # Equivalent LVM commands: vgcreate -s 64k vg pv0 pv1 pv2, then
+    #   lvcreate -n s2_4k -i 2 -I 4k -l 8 vg pv0 pv1
+    #   lvcreate -n s3_16k -i 3 -I 16k -l 6 vg
+    #   lvcreate -n s3_64k -i 3 -I 64k -l 6 vg
+    #   lvcreate -n mixed -i 2 -I 8k -l 4 vg pv0 pv1 && lvextend -i 1 -l +2 vg/mixed pv2
+    #   lvcreate -n lin -l 2 vg pv2
+    yield from open_files_gz([f"_data/lvm/lvm-striped-{i}.bin.gz" for i in range(3)])
+
+
+@pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
 
