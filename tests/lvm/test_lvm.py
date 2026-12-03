@@ -9,7 +9,7 @@ import pytest
 from dissect.volume.exceptions import LVM2Error
 from dissect.volume.lvm import LVM2
 from dissect.volume.lvm.c_lvm2 import c_lvm
-from dissect.volume.lvm.metadata import StripedSegment
+from dissect.volume.lvm.metadata import RAIDSegment, StripedSegment
 
 
 def test_lvm(lvm: BinaryIO) -> None:
@@ -156,3 +156,40 @@ def test_lvm_sizes_mismatch_missing_dev_size(lvm_inconsistent_sizes: BinaryIO) -
 
     expected_data = b"A small file at the end of the disk"
     assert fh.read(len(expected_data)) == expected_data
+
+
+def test_lvm_raid(lvm_raid: list[BinaryIO]) -> None:
+    """Test that a volume group with RAID logical volumes can be opened."""
+    lvm = LVM2(lvm_raid)
+
+    visible = {lv.name: lv.type for lv in lvm.vg.lv if lv.is_visible}
+    assert visible == {
+        "root": "striped",
+        "r1": "raid1",
+        "r0": "raid0",
+        "r5": "raid5_ls",
+        "r10": "raid10",
+        "home": "striped",
+    }
+    assert len(lvm.vg.lv) == 26
+
+    raid1 = lvm.vg.logical_volumes["r1"].segments[0]
+    assert isinstance(raid1, RAIDSegment)
+    assert (raid1.device_count, raid1.stripe_count, raid1.stripe_size, raid1.region_size) == (2, None, None, 128)
+    assert raid1.raids == [("r1_rmeta_0", "r1_rimage_0"), ("r1_rmeta_1", "r1_rimage_1")]
+
+    raid0 = lvm.vg.logical_volumes["r0"].segments[0]
+    assert (raid0.device_count, raid0.stripe_count, raid0.stripe_size) == (None, 2, 16)
+    assert raid0.raid0_lvs == ["r0_rimage_0", "r0_rimage_1"]
+
+    raid10 = lvm.vg.logical_volumes["r10"].segments[0]
+    assert (raid10.device_count, raid10.data_copies, raid10.stripe_size) == (4, 2, 16)
+
+    for name, size in (("root", 0x40000), ("home", 0x20000)):
+        data = lvm.vg.logical_volumes[name].open().read()
+        assert len(data) == size
+        assert data.startswith(f"<{name}:{0:010x}>".encode())
+        assert data[-512:].startswith(f"<{name}:{size - 512:010x}>".encode())
+
+    with pytest.raises(NotImplementedError):
+        lvm.vg.logical_volumes["r1"].open()

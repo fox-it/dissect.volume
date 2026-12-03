@@ -51,6 +51,17 @@ def lvm_inconsistent_sizes() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def lvm_raid() -> Iterator[list[BinaryIO]]:
+    # Four 2 MiB PVs of VG testvg_raid with 64 KiB extents, written by the LVM2 on-disk format with the segment keys
+    # that LVM2 writes per RAID type, and checked with pvck and lvs on loop devices. Equivalent LVM commands:
+    #   lvcreate -n root -l 4 vg; lvcreate --type raid1 -m 1 -n r1 -l 3 vg
+    #   lvcreate --type raid0 -i 2 -I 8k -n r0 -l 4 vg; lvcreate --type raid5 -i 2 -I 8k -n r5 -l 4 vg
+    #   lvcreate --type raid10 -i 2 -m 1 -I 8k -n r10 -l 2 vg; lvcreate -n home -l 2 vg
+    # Every 512-byte sector of root and home starts with "<lv:offset>".
+    yield from open_files_gz([f"_data/lvm/lvm-raid-{i}.bin.gz" for i in range(4)])
+
+
+@pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
 
