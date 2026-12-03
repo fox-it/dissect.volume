@@ -148,3 +148,16 @@ def test_md_raid1_multiple_disks(md_raid1: list[BinaryIO]) -> None:
     fh = vd.open()
     for i in range(1, 512 + 1):
         assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
+
+
+@pytest.mark.parametrize("fixture", ["md_raid0", "md_raid4", "md_raid5", "md_raid6", "md_raid10"])
+def test_md_read_across_chunks(fixture: str, request: pytest.FixtureRequest) -> None:
+    """A read that covers more than one chunk returns the same data as reading block by block."""
+    fh = MD(request.getfixturevalue(fixture)).configurations[0].virtual_disks[0].open()
+    expected = b"".join(i.to_bytes(2, "little") * 2048 for i in range(1, 512 + 1))
+
+    # The chunks are 512 KiB
+    assert fh.read(len(expected)) == expected
+
+    fh.seek(0x7F000)
+    assert fh.read(0x82000) == expected[0x7F000:0x101000]
