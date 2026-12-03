@@ -108,7 +108,7 @@ class GPT:
                         disk=self,
                         number=part_num + 1,  # partitions are 1-indexed
                         offset=partition.first_lba * self.sector_size,
-                        size=(partition.last_lba - partition.first_lba) * self.sector_size,
+                        size=(partition.last_lba - partition.first_lba + 1) * self.sector_size,  # last_lba is inclusive
                         type=UUID(bytes_le=partition.type_guid),
                         name=name,
                         flags=partition.attribute_flags,
