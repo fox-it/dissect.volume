@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING, BinaryIO
 
 from dissect.cstruct import cstruct
@@ -60,8 +61,18 @@ class MBR:
         self.partitions: list[Partition] = list(self._partitions(self.mbr, self.offset))
 
     def _partitions(
-        self, mbr: c_mbr.mbr_s, offset: int, num_start: int = 0, ebr_offset: int | None = None
+        self,
+        mbr: c_mbr.mbr_s,
+        offset: int,
+        ebr_offset: int | None = None,
+        logical_numbers: Iterator[int] | None = None,
     ) -> Iterator[Partition]:
+        is_primary = logical_numbers is None
+        if is_primary:
+            # Logical partitions are numbered from 5 in the order of the EBR chain, like Linux and fdisk do
+            logical_numbers = itertools.count(5)
+
+        links = []
         for num, partition in enumerate(mbr.part):
             if partition.type == 0x00:
                 continue
@@ -75,21 +86,31 @@ class MBR:
                     # Chained extended MBRs are relative to the first one
                     part_offset = ebr_offset + partition.sector_ofs * self.sector_size
 
-                self.fh.seek(part_offset)
-                e_mbr = c_mbr.mbr_s(self.fh)
-                yield from self._partitions(e_mbr, part_offset, num_start + num, ebr_offset=ebr_offset)
+                if is_primary:
+                    yield from self._extended_partitions(part_offset, ebr_offset, logical_numbers)
+                else:
+                    # The data partitions of an EBR come before the next EBR in the chain, whatever the entry order
+                    links.append(part_offset)
 
                 continue
 
             yield Partition(
                 disk=self,
-                number=num_start + num + 1,  # partitions are 1-indexed
+                number=num + 1 if is_primary else next(logical_numbers),  # partitions are 1-indexed
                 offset=part_offset,
                 size=partition.sector_size * self.sector_size,
                 type=partition.type,
                 flags=partition.bootable,
                 raw=partition,
             )
+
+        for link in links:
+            yield from self._extended_partitions(link, ebr_offset, logical_numbers)
+
+    def _extended_partitions(self, offset: int, ebr_offset: int, logical_numbers: Iterator[int]) -> Iterator[Partition]:
+        self.fh.seek(offset)
+        e_mbr = c_mbr.mbr_s(self.fh)
+        yield from self._partitions(e_mbr, offset, ebr_offset, logical_numbers)
 
 
 def _is_fat_boot_sector(sector: bytes) -> bool:
