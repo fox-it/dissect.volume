@@ -4,7 +4,7 @@ from typing import BinaryIO
 from uuid import UUID
 
 from dissect.volume import disk
-from dissect.volume.disk.schemes import BSD
+from dissect.volume.disk.schemes import BSD, MBR
 
 
 def test_bsd(bsd: BinaryIO) -> None:
@@ -63,3 +63,16 @@ def test_bsd64(bsd64: BinaryIO) -> None:
     assert d.partitions[3].type == 7
     assert d.partitions[3].guid == UUID("eebaf650-61bd-11ed-9048-010c29feac9a")
     assert d.partitions[3].open().read(512) == b"\x05" * 512
+
+
+def test_bsd_slice_without_disklabel(mbr_bsd_empty: BinaryIO) -> None:
+    d = disk.Disk(mbr_bsd_empty)
+
+    assert isinstance(d.scheme, MBR)
+    assert [(p.number, p.offset, p.size, p.type) for p in d.partitions] == [
+        (1, 2048 * 512, 1024 * 512, 0x83),
+        (2, 3072 * 512, 1024 * 512, 0xA5),
+        (3, 4096 * 512, 1024 * 512, 0x07),
+    ]
+    assert d.partitions[0].open().read(512).startswith(b"PART1-START")
+    assert d.partitions[2].open().read(512).startswith(b"PART3-START")
