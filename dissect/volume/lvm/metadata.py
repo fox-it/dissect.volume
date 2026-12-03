@@ -7,7 +7,7 @@ from types import UnionType
 from typing import TYPE_CHECKING, BinaryIO, get_args, get_origin, get_type_hints
 
 from dissect.util import ts
-from dissect.util.stream import MappingStream
+from dissect.util.stream import AlignedStream, MappingStream
 
 from dissect.volume.dm.thin import ThinPool
 from dissect.volume.exceptions import LVM2Error
@@ -372,29 +372,70 @@ class StripedSegment(Segment):
     stripes: list[tuple[str, int]]
 
     def open(self) -> BinaryIO:
-        stream = MappingStream()
         pv = self._logical_volume._volume_group.physical_volumes
         extent_size = self._logical_volume._volume_group.extent_size * SECTOR_SIZE
 
         opened_pv = {}
-
-        offset = 0
+        areas = []
         for pv_name, extent_offset in self.stripes:
             if pv_name not in opened_pv:
-                pv_fh = pv[pv_name].open()
-                opened_pv[pv_name] = pv_fh
-            else:
-                pv_fh = opened_pv[pv_name]
+                opened_pv[pv_name] = pv[pv_name].open()
+            areas.append((opened_pv[pv_name], extent_offset * extent_size))
 
-            stripe_size = (self.stripe_size or self.extent_count) * extent_size
-            stream.add(offset, stripe_size, pv_fh, extent_offset * extent_size)
-            offset += stripe_size
+        if len(areas) == 1:
+            stream = MappingStream()
+            pv_fh, offset = areas[0]
+            stream.add(0, self.extent_count * extent_size, pv_fh, offset)
+            return stream
 
-        return stream
+        if not self.stripe_size:
+            raise LVM2Error(f"Striped segment of {self._logical_volume.name} has no stripe_size")
+
+        # Every stripe holds an equal share of the extents of the segment
+        area_size = (self.extent_count // len(areas)) * extent_size
+        return StripedStream(areas, self.stripe_size * SECTOR_SIZE, area_size)
 
     def _from_dict(self, obj: dict, name: str | None = None, parent: MetaBase | None = None) -> None:
         super()._from_dict(obj, name=name, parent=parent)
         self.stripes = [tuple(self.stripes[i : i + 2]) for i in range(0, len(self.stripes), 2)]
+
+
+class StripedStream(AlignedStream):
+    """Stream over the areas of a striped segment, laid out like the device-mapper striped target.
+
+    The segment is divided into chunks of ``chunk_size`` bytes. Chunk ``n`` is stored on area ``n % len(areas)``,
+    at chunk index ``n // len(areas)`` within that area.
+
+    Args:
+        areas: A list of ``(file-like object, offset)`` tuples, one per stripe, in stripe order.
+        chunk_size: The stripe size in bytes.
+        area_size: The size of a single stripe area in bytes.
+    """
+
+    def __init__(self, areas: list[tuple[BinaryIO, int]], chunk_size: int, area_size: int):
+        self.areas = areas
+        self.chunk_size = chunk_size
+        self.area_size = area_size
+        super().__init__(area_size * len(areas), SECTOR_SIZE)
+
+    def _read(self, offset: int, length: int) -> bytes:
+        result = []
+
+        num_areas = len(self.areas)
+        while length > 0 and offset < self.size:
+            chunk, offset_in_chunk = divmod(offset, self.chunk_size)
+            row, area_idx = divmod(chunk, num_areas)
+            fh, area_offset = self.areas[area_idx]
+
+            read_length = min(length, self.chunk_size - offset_in_chunk, self.size - offset)
+            fh.seek(area_offset + row * self.chunk_size + offset_in_chunk)
+            # Fill up short reads (a truncated disk image), so that the following chunks stay in place
+            result.append(fh.read(read_length).ljust(read_length, b"\x00"))
+
+            offset += read_length
+            length -= read_length
+
+        return b"".join(result)
 
 
 @dataclass(init=False)
