@@ -181,3 +181,19 @@ def test_gpt_esxi_no_name_xff(gpt_no_name_xff: BinaryIO) -> None:
 
     assert len(d.partitions) == 1
     assert d.partitions[0].name == ""
+
+
+def test_gpt_stale_vbr(gpt_stale_vbr: BinaryIO) -> None:
+    # The protective MBR still has the boot code and OEM name of an NTFS filesystem that was on the whole disk
+    assert gpt_stale_vbr.read(11)[3:] == b"NTFS    "
+
+    d = disk.Disk(gpt_stale_vbr)
+
+    assert isinstance(d.scheme, GPT)
+    assert len(d.partitions) == 1
+    assert d.partitions[0].number == 1
+    assert d.partitions[0].offset == 2048 * 512
+    assert d.partitions[0].type == UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
+    assert d.partitions[0].guid == UUID("20000000-0000-4000-8000-000000000001")
+    assert d.partitions[0].name == "data"
+    assert d.partitions[0].open().read(512).startswith(b"PART1-START")

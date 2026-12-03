@@ -70,3 +70,42 @@ def test_mbr_boot_code_with_jump() -> None:
     assert len(m.partitions) == 1
     assert m.partitions[0].offset == 2048 * 512
     assert m.partitions[0].type == 0x83
+
+
+def test_mbr_stale_vbr(mbr_stale_vbr: BinaryIO) -> None:
+    # Sector 0 still has the boot code and OEM name of an NTFS filesystem that was on the whole disk
+    assert mbr_stale_vbr.read(11)[3:] == b"NTFS    "
+
+    d = disk.Disk(mbr_stale_vbr)
+
+    assert isinstance(d.scheme, MBR)
+    assert len(d.partitions) == 1
+    assert d.partitions[0].number == 1
+    assert d.partitions[0].offset == 2048 * 512
+    assert d.partitions[0].size == 1024 * 512
+    assert d.partitions[0].type == 0x83
+
+    fh = d.partitions[0].open()
+    assert fh.read(512).startswith(b"PART1-START")
+    fh.seek(1023 * 512)
+    assert fh.read(512).startswith(b"PART1-LAST")
+
+
+def test_mbr_stale_fat_boot_sector(fat: BinaryIO) -> None:
+    # A FAT boot sector left in sector 0 by a later partitioning tool that only wrote a partition table
+    sector = bytearray(fat.read(512))
+    partition = c_mbr.part(bootable=0x00, type=0x83, sector_ofs=2048, sector_size=409600)
+    sector[0x1BE:0x1FE] = b"".join(p.dumps() for p in [partition] + [c_mbr.part()] * 3)
+    m = MBR(io.BytesIO(bytes(sector)))
+
+    assert len(m.partitions) == 1
+    assert m.partitions[0].offset == 2048 * 512
+    assert m.partitions[0].type == 0x83
+
+
+def test_mbr_filesystem_vbr(ntfs_superfloppy: BinaryIO) -> None:
+    with pytest.raises(disk.DiskError, match="Sector is a filesystem VBR, not an MBR"):
+        MBR(ntfs_superfloppy)
+
+    with pytest.raises(disk.DiskError):
+        disk.Disk(ntfs_superfloppy)

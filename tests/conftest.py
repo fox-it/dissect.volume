@@ -56,6 +56,26 @@ def mbr() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def mbr_stale_vbr() -> Iterator[BinaryIO]:
+    # 4096 sectors, sector 0 from mkntfs on the whole disk, then with sfdisk:
+    # label: dos / start=2048, size=1024, type=83
+    # "PART1-START" and "PART1-LAST" in the first and last sector of the partition
+    yield from open_file_gz("_data/disk/mbr_stale_vbr.bin.gz")
+
+
+@pytest.fixture
+def gpt_stale_vbr() -> Iterator[BinaryIO]:
+    # The same, partitioned with: sgdisk -g -o -n 1:2048:3071 -t 1:8300 -c 1:data
+    yield from open_file_gz("_data/disk/gpt_stale_vbr.bin.gz")
+
+
+@pytest.fixture
+def ntfs_superfloppy() -> Iterator[BinaryIO]:
+    # 2048 sectors, sector 0 from mkntfs on the whole disk, no partition table
+    yield from open_file_gz("_data/disk/ntfs_superfloppy.bin.gz")
+
+
+@pytest.fixture
 def gpt() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/gpt.bin")
 
