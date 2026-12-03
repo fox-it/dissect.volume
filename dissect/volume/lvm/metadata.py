@@ -146,7 +146,8 @@ class PhysicalVolume(MetaBase):
         # This size is also displayed when showing physical device information with pvdisplay:
         #   https://github.com/lvmteam/lvm2/blob/6e208b81ec587434097de3207fbd1ecd7a0afb8c/lib/display/display.c#L291
         if self.dev_size:
-            return self.dev_size * self.vg.extent_size
+            # dev_size is in sectors
+            return self.dev_size * SECTOR_SIZE
         # The size of the stripes on this device + size of the metadata
         return (self.pe_start + self.pe_count * self.vg.extent_size) * SECTOR_SIZE
 
