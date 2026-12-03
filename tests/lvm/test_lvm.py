@@ -156,3 +156,23 @@ def test_lvm_sizes_mismatch_missing_dev_size(lvm_inconsistent_sizes: BinaryIO) -
 
     expected_data = b"A small file at the end of the disk"
     assert fh.read(len(expected_data)) == expected_data
+
+
+def test_lvm_pvmove(lvm_pvmove: list[BinaryIO]) -> None:
+    """Test reading a logical volume while a pvmove of it is in progress."""
+    lvm = LVM2(lvm_pvmove)
+
+    assert lvm.vg.logical_volumes["lv0"].segments[0].stripes == [("pvmove0", 0)]
+    assert lvm.vg.logical_volumes["pvmove0"].segments[0].extents_moved == 3
+
+    for name in ("lv0", "pvmove0"):
+        data = lvm.vg.logical_volumes[name].open().read()
+        assert len(data) == 0x60000
+        for offset in range(0, len(data), 512):
+            marker = f"<lv0:{offset:010x}>".encode()
+            assert data[offset : offset + 512] == marker + b"\x00" * (512 - len(marker))
+
+    # Without the source PV the moved LV can't be read, as only part of it was copied to the destination
+    lvm = LVM2(lvm_pvmove[1])
+    with pytest.raises(LVM2Error, match="No mirrors available"):
+        lvm.vg.logical_volumes["lv0"].open()

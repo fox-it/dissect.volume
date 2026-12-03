@@ -51,6 +51,15 @@ def lvm_inconsistent_sizes() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def lvm_pvmove() -> Iterator[list[BinaryIO]]:
+    # Two 2 MiB PVs of VG testvg_pvmove, written by the LVM2 on-disk format and checked with pvck and lvs on loop
+    # devices: pvmove of lv0 (6 extents) from pv0 to pv1, interrupted after 3 extents (lvcreate -n lv0 -l 6 vg pv0;
+    # pvmove -n lv0 pv0 pv1, stopped halfway). lv0 then points at the hidden mirror LV pvmove0. Every 512-byte
+    # sector of lv0 starts with "<lv0:offset>".
+    yield from open_files_gz([f"_data/lvm/lvm-pvmove-{i}.bin.gz" for i in range(2)])
+
+
+@pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
 

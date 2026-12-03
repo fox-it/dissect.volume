@@ -313,6 +313,19 @@ class Segment(MetaBase):
     def open(self) -> BinaryIO:
         raise NotImplementedError(f"{self.__class__.__name__} is not implemented yet")
 
+    def _open_area(self, name: str) -> BinaryIO:
+        """Open an area of this segment, which is either a physical volume or another logical volume.
+
+        An area refers to another logical volume, for example, while a ``pvmove`` is in progress: the areas of the
+        moved logical volume then point at the temporary mirror logical volume of the move.
+        """
+        volume_group = self._logical_volume._volume_group
+        if name in volume_group.physical_volumes:
+            return volume_group.physical_volumes[name].open()
+        if name in volume_group.logical_volumes:
+            return volume_group.logical_volumes[name].open()
+        raise LVM2Error(f"Unknown area {name} in a segment of logical volume {self._logical_volume.name}")
+
     @classmethod
     def from_dict(cls, obj: dict, name: str | None = None, parent: MetaBase | None = None) -> Segment:
         SEGMENT_CLASS_MAP = {
@@ -373,7 +386,6 @@ class StripedSegment(Segment):
 
     def open(self) -> BinaryIO:
         stream = MappingStream()
-        pv = self._logical_volume._volume_group.physical_volumes
         extent_size = self._logical_volume._volume_group.extent_size * SECTOR_SIZE
 
         opened_pv = {}
@@ -381,7 +393,7 @@ class StripedSegment(Segment):
         offset = 0
         for pv_name, extent_offset in self.stripes:
             if pv_name not in opened_pv:
-                pv_fh = pv[pv_name].open()
+                pv_fh = self._open_area(pv_name)
                 opened_pv[pv_name] = pv_fh
             else:
                 pv_fh = opened_pv[pv_name]
@@ -407,15 +419,33 @@ class MirrorSegment(Segment):
     mirrors: list[tuple[str, int]] | None
 
     def open(self) -> BinaryIO:
+        volume_group = self._logical_volume._volume_group
+        extent_size = volume_group.extent_size * SECTOR_SIZE
+        pvmove = "PVMOVE" in self._logical_volume.status
+
         # Just open the first mirror we can
-        for lv_name, _ in self.mirrors:
+        for idx, (name, extent_offset) in enumerate(self.mirrors or []):
+            if name not in volume_group.physical_volumes:
+                try:
+                    return volume_group.logical_volumes[name].open()
+                except Exception:
+                    continue
+
+            # The mirror areas of a pvmove are physical volumes. The first area is the source, the others only hold
+            # the extents that have been copied so far
+            if pvmove and idx > 0 and (self.extents_moved or 0) < self.extent_count:
+                continue
+
             try:
-                lv = self._logical_volume._volume_group.logical_volumes[lv_name]
-                return lv.open()
-            except Exception:  # noqa: PERF203
-                pass
-        else:
-            raise LVM2Error("No mirrors available")
+                pv_fh = volume_group.physical_volumes[name].open()
+            except LVM2Error:
+                continue
+
+            stream = MappingStream()
+            stream.add(0, self.extent_count * extent_size, pv_fh, extent_offset * extent_size)
+            return stream
+
+        raise LVM2Error("No mirrors available")
 
     def _from_dict(self, obj: dict, name: str | None = None, parent: MetaBase | None = None) -> None:
         super()._from_dict(obj, name=name, parent=parent)
