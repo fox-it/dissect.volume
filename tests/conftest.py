@@ -121,6 +121,33 @@ def md_raid0() -> Iterator[list[BinaryIO]]:
 
 
 @pytest.fixture
+def md_raid0_unequal() -> Iterator[list[BinaryIO]]:
+    yield from open_files_gz(["_data/md/md-raid0-unequal-1.bin.gz", "_data/md/md-raid0-unequal-2.bin.gz"])
+
+
+@pytest.fixture
+def md_raid0_original() -> Iterator[list[BinaryIO]]:
+    yield from open_files_gz(
+        [
+            "_data/md/md-raid0-original-1.bin.gz",
+            "_data/md/md-raid0-original-2.bin.gz",
+            "_data/md/md-raid0-original-3.bin.gz",
+        ]
+    )
+
+
+@pytest.fixture
+def md_raid0_alternate() -> Iterator[list[BinaryIO]]:
+    yield from open_files_gz(
+        [
+            "_data/md/md-raid0-alternate-1.bin.gz",
+            "_data/md/md-raid0-alternate-2.bin.gz",
+            "_data/md/md-raid0-alternate-3.bin.gz",
+        ]
+    )
+
+
+@pytest.fixture
 def md_raid1() -> Iterator[list[BinaryIO]]:
     yield from open_files_gz(["_data/md/md-raid1-1.bin.gz", "_data/md/md-raid1-2.bin.gz"])
 

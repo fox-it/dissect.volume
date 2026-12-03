@@ -71,6 +71,10 @@ class Zone(NamedTuple):
     devices: DiskMap
 
 
+# How the members are picked in the zones of a RAID0 set with members of different sizes (``enum r0layout`` in Linux)
+RAID0_ORIG_LAYOUT = 1
+
+
 class RAID0Stream(AlignedStream):
     """Implements a stream on a RAID0 set."""
 
@@ -158,20 +162,21 @@ class RAID0Stream(AlignedStream):
             if zone is None:
                 break
 
+            # The original layout picks the member by the offset in the set, the alternate one by the offset in the zone
             read_offset = offset_in_zone
-            if len(self.zones) == 1 or len(self.zones[1].devices) == 1:
+            if len(self.zones) == 1 or len(self.zones[1].devices) == 1 or self.virtual_disk.layout == RAID0_ORIG_LAYOUT:
                 read_offset = offset
 
             stripe, offset_in_stripe = divmod(read_offset, stripe_size)
             chunk = offset_in_zone // (stripe_size * len(zone.devices))
 
             offset_in_device = (chunk * stripe_size) + offset_in_stripe
-            device_start, device = zone.devices[stripe % len(zone.devices)]
+            device_start, device = list(zone.devices.values())[stripe % len(zone.devices)]
 
             stripe_remaining = stripe_size - offset_in_stripe
             read_length = min(length, stripe_remaining)
 
-            offset_on_disk = device.offset + device_start + offset_in_device
+            offset_on_disk = device.offset + device_start + zone.dev_start + offset_in_device
             device.fh.seek(offset_on_disk)
             result.append(device.fh.read(read_length))
 
