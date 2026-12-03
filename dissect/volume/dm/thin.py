@@ -71,28 +71,30 @@ class ThinDevice(AlignedStream):
         data_fh = self.pool.data_fh
         data_mapping = self.pool.metadata.data_mapping
 
-        block = offset // self.block_size
-
         result = []
         while length > 0:
+            if self.size is not None:
+                if offset >= self.size:
+                    break
+                length = min(length, self.size - offset)
+
+            block, offset_in_block = divmod(offset, self.block_size)
+            read_size = min(length, self.block_size - offset_in_block)
+
             block_info = data_mapping.lookup([self.device_id, block])
             if block_info is None:
-                remaining = length
-                if self.size is None or (remaining := self.size - offset) > 0:
-                    return b"\x00" * min(length, remaining)
+                # Unprovisioned block
+                result.append(b"\x00" * read_size)
+            else:
+                block_time = int.from_bytes(block_info, "little")
+                data_block, _ = _unpack_block_time(block_time)
 
-                break
-
-            block_time = int.from_bytes(block_info, "little")
-            data_block, _ = _unpack_block_time(block_time)
-
-            read_size = min(length, self.block_size)
-            data_fh.seek(data_block * self.block_size)
-            result.append(data_fh.read(read_size))
+                data_fh.seek(data_block * self.block_size + offset_in_block)
+                # Fill up short reads (a truncated disk image), so that the following blocks stay in place
+                result.append(data_fh.read(read_size).ljust(read_size, b"\x00"))
 
             length -= read_size
             offset += read_size
-            block += 1
 
         return b"".join(result)
 
