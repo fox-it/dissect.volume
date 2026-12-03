@@ -18,7 +18,7 @@ class ThinPool:
 
         self.metadata = Metadata(metadata_fh)
 
-    def open(self, device_id: int, size_hint: int | None = None) -> ThinDevice:
+    def open(self, device_id: int, size_hint: int | None = None, origin: BinaryIO | None = None) -> ThinDevice:
         """Open a thin device on this pool.
 
         No size information is stored in the pool, so it's recommended to provide a size hint.
@@ -26,8 +26,9 @@ class ThinPool:
         Args:
             device_id: The device ID to open.
             size_hint: Optional size hint for the device to open.
+            origin: Optional external origin of the device, unprovisioned blocks are read from it.
         """
-        return ThinDevice(self, device_id, size_hint)
+        return ThinDevice(self, device_id, size_hint, origin)
 
 
 class Metadata:
@@ -53,11 +54,13 @@ class ThinDevice(AlignedStream):
         pool: The pool the device belongs to.
         device_id: The device ID of the device.
         size_hint: Optional device size hint.
+        origin: Optional external origin, unprovisioned blocks are read from it instead of as zeros.
     """
 
-    def __init__(self, pool: ThinPool, device_id: int, size_hint: int | None = None):
+    def __init__(self, pool: ThinPool, device_id: int, size_hint: int | None = None, origin: BinaryIO | None = None):
         self.pool = pool
         self.device_id = device_id
+        self.origin = origin
         self.block_size = self.pool.metadata.data_block_size * SECTOR_SIZE
 
         details_buf = self.pool.metadata.device_details.lookup(device_id)
@@ -84,7 +87,7 @@ class ThinDevice(AlignedStream):
             block_info = data_mapping.lookup([self.device_id, block])
             if block_info is None:
                 # Unprovisioned block
-                result.append(b"\x00" * read_size)
+                result.append(self._read_origin(offset, read_size))
             else:
                 block_time = int.from_bytes(block_info, "little")
                 data_block, _ = _unpack_block_time(block_time)
@@ -97,6 +100,16 @@ class ThinDevice(AlignedStream):
             offset += read_size
 
         return b"".join(result)
+
+    def _read_origin(self, offset: int, length: int) -> bytes:
+        """Read an unprovisioned range, which reads as zeros or from the external origin if there is one."""
+        if self.origin is None:
+            return b"\x00" * length
+
+        self.origin.seek(offset)
+        data = self.origin.read(length)
+        # Beyond the end of the origin the device reads as zeros
+        return data + b"\x00" * (length - len(data))
 
 
 def _unpack_block_time(block_time: int) -> tuple[int, int]:

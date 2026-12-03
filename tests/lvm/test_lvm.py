@@ -169,10 +169,11 @@ def _thin_block(name: str | None, offset: int) -> bytes:
     [
         ("vm-100-disk-0", [("vm-100-disk-0", 0), None, ("vm-100-disk-0", 0x20000), None]),
         ("snap_vm-100-disk-0_before", [("vm-100-disk-0", 0), None, ("snap_vm-100-disk-0_before", 0x20000), None]),
+        ("ext_on_base", [("ext_on_base", 0), ("base", 0x10000), ("base", 0x20000), ("base", 0x30000)]),
     ],
 )
 def test_lvm_thin_reads(lvm_thin_pool: BinaryIO, lv_name: str, blocks: list[tuple[str, int] | None]) -> None:
-    """Test reads of thin volumes across provisioned and unprovisioned blocks."""
+    """Test reads of thin volumes across provisioned and unprovisioned blocks, and from an external origin."""
     lvm = LVM2(lvm_thin_pool)
     fh = lvm.vg.logical_volumes[lv_name].open()
     expected = b"".join(_thin_block(*block) if block else _thin_block(None, 0) for block in blocks)
