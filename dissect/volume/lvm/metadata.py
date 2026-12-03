@@ -446,10 +446,14 @@ class ThinSegment(Segment):
     def open(self) -> BinaryIO:
         extent_size = self._logical_volume._volume_group.extent_size * SECTOR_SIZE
 
-        thin_pool_lv = self._logical_volume._volume_group.logical_volumes[self.thin_pool]
+        logical_volumes = self._logical_volume._volume_group.logical_volumes
+        thin_pool_lv = logical_volumes[self.thin_pool]
         thin_pool_segment: ThinPoolSegment = thin_pool_lv.segments[0]
         thin_pool = thin_pool_segment.open_pool()
-        return thin_pool.open(self.device_id, self.extent_count * extent_size)
+
+        # Unprovisioned blocks of a thin volume with an external origin are read from that origin
+        origin = logical_volumes[self.external_origin].open() if self.external_origin else None
+        return thin_pool.open(self.device_id, self.extent_count * extent_size, origin)
 
 
 @dataclass(init=False)
