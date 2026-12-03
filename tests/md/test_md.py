@@ -148,3 +148,17 @@ def test_md_raid1_multiple_disks(md_raid1: list[BinaryIO]) -> None:
     fh = vd.open()
     for i in range(1, 512 + 1):
         assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
+
+
+def test_md_10_superblock_alignment(md_10_odd: BinaryIO) -> None:
+    # The metadata 1.0 superblock is 8K to 12K from the end, aligned down to 4K
+    assert find_super_block(md_10_odd) == (4144, 1, 0)
+
+    md = MD(md_10_odd)
+    vd = md.configurations[0].virtual_disks[0]
+    assert vd.level == 1
+    assert vd.size == 4096 * 512
+
+    fh = vd.open()
+    for i in range(1, 512 + 1):
+        assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
