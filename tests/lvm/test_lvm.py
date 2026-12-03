@@ -112,7 +112,8 @@ def test_lvm_sizes_mismatch(lvm_inconsistent_sizes: BinaryIO) -> None:
     # This is the offset the data of a text file starts
     assert next(iter(lvm.devices.values())).size == 0x300000
     physical_volume = lvm.vg.pv[0]
-    assert physical_volume.size == 0x8000000
+    assert physical_volume.dev_size == 0x4000
+    assert physical_volume.size == 0x800000
 
     fh = lv.open()
     # Size of the stripe
@@ -121,7 +122,7 @@ def test_lvm_sizes_mismatch(lvm_inconsistent_sizes: BinaryIO) -> None:
     segment_stream = fh._runs[0][2]
     pv_stream = segment_stream._runs[0][2]
     # Check whether the underlying pv stream size is correct (The non adjusted size)
-    assert pv_stream.size == 0x8000000
+    assert pv_stream.size == 0x800000
 
     fh.seek(0x3B8800)
 
@@ -156,3 +157,13 @@ def test_lvm_sizes_mismatch_missing_dev_size(lvm_inconsistent_sizes: BinaryIO) -
 
     expected_data = b"A small file at the end of the disk"
     assert fh.read(len(expected_data)) == expected_data
+
+
+def test_lvm_pv_size(lvm: BinaryIO) -> None:
+    """Test that the physical volume size is taken from dev_size, which is in sectors."""
+    lvm_image_size = lvm.seek(0, io.SEEK_END)
+    physical_volume = LVM2(lvm).vg.pv[0]
+
+    assert physical_volume.dev_size == 10240
+    assert physical_volume.size == lvm_image_size == 0x500000
+    assert physical_volume.open().size == 0x500000
