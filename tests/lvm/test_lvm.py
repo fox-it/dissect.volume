@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 import re
 from typing import BinaryIO
 
@@ -156,3 +157,72 @@ def test_lvm_sizes_mismatch_missing_dev_size(lvm_inconsistent_sizes: BinaryIO) -
 
     expected_data = b"A small file at the end of the disk"
     assert fh.read(len(expected_data)) == expected_data
+
+
+def _lvm_pattern(name: str, offset: int) -> bytes:
+    marker = f"<{name}:{offset:010x}>".encode()
+    return marker + b"\x00" * (512 - len(marker))
+
+
+def _assert_lvs(lvm: LVM2, sizes: dict[str, int]) -> None:
+    assert {name: lv.open().size for name, lv in lvm.vg.logical_volumes.items()} == sizes
+    for name in sizes:
+        data = lvm.vg.logical_volumes[name].open().read()
+        assert all(data[i : i + 512] == _lvm_pattern(name, i) for i in range(0, len(data), 512))
+
+
+def test_lvm_metadata_wrap(lvm_metadata_wrap: BinaryIO) -> None:
+    """Test that metadata wrapping around the end of the circular metadata area is read."""
+    lvm = LVM2(lvm_metadata_wrap)
+
+    mda_header, raw_locns = next(iter(lvm.devices.values()))._metadata_areas[0]
+    assert raw_locns[0].offset + raw_locns[0].size > mda_header.size
+
+    assert lvm.vg.seqno == 8
+    _assert_lvs(lvm, {"root": 0x40000, "home": 0x20000})
+
+
+def test_lvm_metadata_ignored(lvm_metadata_ignored: list[BinaryIO]) -> None:
+    """Test that metadata areas flagged as ignored are not used, regardless of the order of the devices."""
+    for devices in itertools.permutations(lvm_metadata_ignored):
+        lvm = LVM2(list(devices))
+
+        assert lvm.vg.seqno == 6
+        assert lvm.vg.metadata_copies == 1
+        _assert_lvs(lvm, {"early": 0x60000, "late": 0x20000, "later": 0x30000})
+
+
+def test_lvm_metadata_stale(lvm_metadata_stale: list[BinaryIO]) -> None:
+    """Test that the metadata with the highest sequence number is used."""
+    for devices in (lvm_metadata_stale, lvm_metadata_stale[::-1]):
+        lvm = LVM2(devices)
+
+        assert lvm.vg.seqno == 5
+        _assert_lvs(lvm, {"a": 0x40000, "b": 0x40000})
+
+
+def test_lvm_orphan(lvm_orphan: BinaryIO, lvm_no_metadata_area: list[BinaryIO]) -> None:
+    """Test that a physical volume without volume group metadata is skipped."""
+    with pytest.raises(LVM2Error, match="No volume group metadata found"):
+        LVM2(lvm_orphan)
+
+    lvm = LVM2([lvm_orphan, lvm_no_metadata_area[1], lvm_no_metadata_area[0]])
+    assert lvm.vg.name == "testvg_mda0"
+    assert lvm.devices[next(iter(lvm.devices))].metadata is None
+
+
+def test_lvm_no_metadata_area(lvm_no_metadata_area: list[BinaryIO]) -> None:
+    """Test a volume group with a physical volume that has no metadata area, in both device orders."""
+    for devices in (lvm_no_metadata_area, lvm_no_metadata_area[::-1]):
+        lvm = LVM2(devices)
+
+        assert lvm.vg.seqno == 4
+        _assert_lvs(lvm, {"on_pv0": 0x40000, "on_pv1": 0x40000, "spans": 0x80000})
+
+
+def test_lvm_metadata_damaged(lvm_metadata_damaged: BinaryIO) -> None:
+    """Test that the second metadata area is used when the header of the first one is damaged."""
+    lvm = LVM2(lvm_metadata_damaged)
+
+    assert lvm.vg.seqno == 2
+    _assert_lvs(lvm, {"lv": 0x60000})
