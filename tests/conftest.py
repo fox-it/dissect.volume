@@ -62,6 +62,16 @@ def lvm_raid() -> Iterator[list[BinaryIO]]:
 
 
 @pytest.fixture
+def lvm_raid_types() -> Iterator[list[BinaryIO]]:
+    # Five 8 MiB PVs with a RAID LV of every type, created by LVM2 and written through the kernel's dm-raid target:
+    #   pvcreate <pvs>; vgcreate -s 64k testvg <pvs>
+    #   lvcreate -Wn -Zn --type <type> -n <name> -l 6 <stripes> testvg
+    #   dd if=pattern of=/dev/testvg/<name> bs=512 skip=<number of the LV * 8192>
+    # Every 512-byte sector of the pattern starts with "<sector number>", as 8 hexadecimal digits.
+    yield from open_files_gz([f"_data/lvm/lvm-raid-types-{i}.bin.gz" for i in range(5)])
+
+
+@pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
 

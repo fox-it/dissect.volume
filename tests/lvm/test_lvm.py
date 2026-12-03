@@ -191,5 +191,62 @@ def test_lvm_raid(lvm_raid: list[BinaryIO]) -> None:
         assert data.startswith(f"<{name}:{0:010x}>".encode())
         assert data[-512:].startswith(f"<{name}:{size - 512:010x}>".encode())
 
-    with pytest.raises(NotImplementedError):
-        lvm.vg.logical_volumes["r1"].open()
+
+LVM_RAID_TYPES = {
+    "r0": "raid0",
+    "r0m": "raid0_meta",
+    "r1": "raid1",
+    "r1m3": "raid1",
+    "r4": "raid4",
+    "r5ls": "raid5_ls",
+    "r5la": "raid5_la",
+    "r5rs": "raid5_rs",
+    "r5ra": "raid5_ra",
+    "r5n": "raid5_n",
+    "r6zr": "raid6_zr",
+    "r6nr": "raid6_nr",
+    "r6nc": "raid6_nc",
+    "r6ls_6": "raid6_ls_6",
+    "r6la_6": "raid6_la_6",
+    "r6rs_6": "raid6_rs_6",
+    "r6ra_6": "raid6_ra_6",
+    "r6n_6": "raid6_n_6",
+    "r10": "raid10",
+}
+
+
+def _raid_pattern(name: str) -> bytes:
+    start = list(LVM_RAID_TYPES).index(name) * 8192
+    return b"".join((b"<%08x>" % sector).ljust(512, b"\x00") for sector in range(start, start + 768))
+
+
+@pytest.mark.parametrize("name", LVM_RAID_TYPES)
+def test_lvm_raid_read(lvm_raid_types: list[BinaryIO], name: str) -> None:
+    """Test that the RAID types read the data that the kernel wrote to them."""
+    lv = LVM2(lvm_raid_types).vg.logical_volumes[name]
+    assert lv.type == LVM_RAID_TYPES[name]
+
+    expected = _raid_pattern(name)
+    fh = lv.open()
+    assert fh.read() == expected
+
+    fh.seek(0x1E00)
+    assert fh.read(0x5000) == expected[0x1E00:0x6E00]
+
+
+def test_lvm_raid_missing_disk(lvm_raid_types: list[BinaryIO]) -> None:
+    """Test that a mirror reads from the other disk, and that other types raise an error."""
+    lvs = LVM2(lvm_raid_types[1:]).vg.logical_volumes
+    assert lvs["r1"].open().read() == _raid_pattern("r1")
+
+    for name in ("r0", "r5ls", "r6zr", "r10"):
+        with pytest.raises(LVM2Error):
+            lvs[name].open()
+
+
+def test_lvm_raid_reshaped(lvm_raid_types: list[BinaryIO]) -> None:
+    """Test that a reshaped volume raises an error, its data can start at another offset."""
+    lv = LVM2(lvm_raid_types).vg.logical_volumes["r5ls"]
+    lv.segments[0].reshape_count = 16
+    with pytest.raises(LVM2Error, match="Reshaped"):
+        lv.open()
