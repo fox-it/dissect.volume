@@ -47,11 +47,14 @@ class MBR:
             raise DiskError(f"Invalid MBR boot signature. Expected 0xaa55, got 0x{self.mbr.bootsig:x}.")
 
         # This sucks but don't have a better way atm
+        # Partitioning tools such as sfdisk and sgdisk keep the boot code of an earlier whole-disk filesystem,
+        # so only reject the sector as a VBR if its partition table doesn't look valid either
         sig = self.mbr.bootcode[3:11]
-        if any(v in sig for v in [b"MSDOS", b"MSWIN", b"NTFS", b"FAT", b"EXFAT", b"-FVE-FS-", b"SYSLINUX"]):
+        is_vbr = any(v in sig for v in [b"MSDOS", b"MSWIN", b"NTFS", b"FAT", b"EXFAT", b"-FVE-FS-", b"SYSLINUX"])
+        if is_vbr and not _has_partition_table(self.mbr):
             raise DiskError("Sector is a filesystem VBR, not an MBR")
 
-        if _is_fat_boot_sector(self.mbr.bootcode):
+        if _is_fat_boot_sector(self.mbr.bootcode) and not _has_partition_table(self.mbr):
             raise DiskError("Sector is a FAT filesystem VBR, not an MBR")
 
         if self.mbr.bootcode[18:38] == b"Hit Esc for .altboot" or self.mbr.bootcode[168:174] == b"\r\nQNX ":
@@ -112,3 +115,14 @@ def _is_fat_boot_sector(sector: bytes) -> bool:
         # Media (+21): the media descriptor
         and sector[21] in (0xF0, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF)
     )
+
+
+def _has_partition_table(mbr: c_mbr.mbr_s) -> bool:
+    """Return whether the partition table of an MBR looks valid.
+
+    Like the Linux kernel, a boot indicator other than 0x00 or 0x80 means the sector is not a partition table.
+    In addition, at least one entry must describe a partition.
+    """
+    if any(part.bootable not in (0x00, 0x80) for part in mbr.part):
+        return False
+    return any(part.type != 0x00 and part.sector_ofs != 0 and part.sector_size != 0 for part in mbr.part)
