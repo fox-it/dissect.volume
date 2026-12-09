@@ -97,7 +97,7 @@ def test_lvm_multiple_data_areas() -> None:
         c_lvm.disk_locn(offset=2),
         c_lvm.disk_locn(),
     ]
-    data = io.BytesIO(b"".join(struct.dumps() for struct in lvm_data))
+    data = io.BytesIO(b"".join(bytes(struct) for struct in lvm_data))
     with pytest.raises(RuntimeError, match="There should be 1 data area descriptor, found 2"):
         LVM2(data)
 
