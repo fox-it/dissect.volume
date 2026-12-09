@@ -65,7 +65,7 @@ def test_mbr_boot_code_with_jump() -> None:
     # Boot code that starts with a jump, as GRUB's does, but without a BIOS parameter block
     partition = c_mbr.part(bootable=0x80, type=0x83, sector_ofs=2048, sector_size=409600)
     mbr = c_mbr.mbr(bootcode=b"\xeb\x63\x90", part=[partition] + [c_mbr.part()] * 3, bootsig=0xAA55)
-    m = MBR(io.BytesIO(mbr.dumps()))
+    m = MBR(io.BytesIO(bytes(mbr)))
 
     assert len(m.partitions) == 1
     assert m.partitions[0].offset == 2048 * 512

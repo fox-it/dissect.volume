@@ -148,6 +148,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             DDF_Header_GUID: __cs__.CharArray | None = ...,
@@ -204,6 +205,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             Controller_GUID: __cs__.CharArray | None = ...,
@@ -227,6 +229,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             PD_GUID: __cs__.CharArray | None = ...,
             PD_Reference: _c_ddf.uint32 | None = ...,
             PD_Type: _c_ddf.uint16 | None = ...,
@@ -248,6 +251,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             Populated_PDEs: _c_ddf.uint16 | None = ...,
@@ -270,6 +274,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             VD_GUID: __cs__.CharArray | None = ...,
             VD_Number: _c_ddf.uint16 | None = ...,
             Reserved1: __cs__.CharArray | None = ...,
@@ -292,6 +297,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             Populated_VDEs: _c_ddf.uint16 | None = ...,
@@ -338,6 +344,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             VD_GUID: __cs__.CharArray | None = ...,
@@ -382,6 +389,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             VD_GUID: __cs__.CharArray | None = ...,
@@ -396,6 +404,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             VD_GUID: __cs__.CharArray | None = ...,
             Secondary_Element: _c_ddf.uint16 | None = ...,
             Reserved: __cs__.CharArray | None = ...,
@@ -416,6 +425,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             Timestamp: _c_ddf.uint32 | None = ...,
@@ -441,6 +451,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             PD_GUID: __cs__.CharArray | None = ...,
@@ -461,6 +472,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Defective_Block_Start: _c_ddf.uint64 | None = ...,
             Spare_Block_Offset: _c_ddf.uint32 | None = ...,
             Remapped_Marked_Count: _c_ddf.uint16 | None = ...,
@@ -480,6 +492,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             Entry_Count: _c_ddf.uint32 | None = ...,
@@ -499,6 +512,7 @@ class _c_ddf(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             Signature: _c_ddf.uint32 | None = ...,
             CRC: _c_ddf.uint32 | None = ...,
             Log_Owner: __cs__.CharArray | None = ...,

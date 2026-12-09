@@ -19,7 +19,7 @@ class _c_vinum(__cs__.cstruct):
         sec: _c_vinum.uint64
         usec: _c_vinum.uint64
         @overload
-        def __init__(self, sec: _c_vinum.uint64 | None = ..., usec: _c_vinum.uint64 | None = ...): ...
+        def __init__(self, /, sec: _c_vinum.uint64 | None = ..., usec: _c_vinum.uint64 | None = ...): ...
         @overload
         def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
 
@@ -33,6 +33,7 @@ class _c_vinum(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             sysname: __cs__.CharArray | None = ...,
             name: __cs__.CharArray | None = ...,
             date_of_birth: _c_vinum.timeval | None = ...,
@@ -49,6 +50,7 @@ class _c_vinum(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             magic: _c_vinum.uint64 | None = ...,
             config_length: _c_vinum.uint64 | None = ...,
             label: _c_vinum.gv_label | None = ...,
@@ -56,12 +58,5 @@ class _c_vinum(__cs__.cstruct):
         @overload
         def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
 
-    header: TypeAlias = gv_hdr
-
 # Technically `c_vinum` is an instance of `_c_vinum`, but then we can't use it in type hints
 c_vinum: TypeAlias = _c_vinum
-
-SECTOR_SIZE: int
-
-MAGIC_ACTIVE: set[int]
-MAGIC_INACTIVE: set[int]

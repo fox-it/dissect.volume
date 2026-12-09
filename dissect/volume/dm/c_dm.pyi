@@ -24,6 +24,7 @@ class _c_dm(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             csum: _c_dm.uint32 | None = ...,
             flags: _c_dm.uint32 | None = ...,
             blocknr: _c_dm.uint64 | None = ...,
@@ -38,7 +39,7 @@ class _c_dm(__cs__.cstruct):
     class btree_node(__cs__.Structure):
         header: _c_dm.node_header
         @overload
-        def __init__(self, header: _c_dm.node_header | None = ...): ...
+        def __init__(self, /, header: _c_dm.node_header | None = ...): ...
         @overload
         def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
 
@@ -65,6 +66,7 @@ class _c_dm(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             csum: _c_dm.uint32 | None = ...,
             flags: _c_dm.uint32 | None = ...,
             blocknr: _c_dm.uint64 | None = ...,
@@ -96,6 +98,7 @@ class _c_dm(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             mapped_blocks: _c_dm.uint64 | None = ...,
             transaction_id: _c_dm.uint64 | None = ...,
             creation_time: _c_dm.uint32 | None = ...,

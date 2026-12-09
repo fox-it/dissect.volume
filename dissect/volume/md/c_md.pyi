@@ -58,6 +58,7 @@ class _c_md(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             number: _c_md.uint32 | None = ...,
             major: _c_md.uint32 | None = ...,
             minor: _c_md.uint32 | None = ...,
@@ -116,6 +117,7 @@ class _c_md(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             md_magic: _c_md.uint32 | None = ...,
             major_version: _c_md.uint32 | None = ...,
             minor_version: _c_md.uint32 | None = ...,
@@ -182,7 +184,7 @@ class _c_md(__cs__.cstruct):
             offset: _c_md.uint16
             size: _c_md.uint16
             @overload
-            def __init__(self, offset: _c_md.uint16 | None = ..., size: _c_md.uint16 | None = ...): ...
+            def __init__(self, /, offset: _c_md.uint16 | None = ..., size: _c_md.uint16 | None = ...): ...
             @overload
             def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
 
@@ -215,6 +217,7 @@ class _c_md(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             magic: _c_md.uint32 | None = ...,
             major_version: _c_md.uint32 | None = ...,
             feature_map: _c_md.uint32 | None = ...,
@@ -260,5 +263,3 @@ class _c_md(__cs__.cstruct):
 
 # Technically `c_md` is an instance of `_c_md`, but then we can't use it in type hints
 c_md: TypeAlias = _c_md
-
-SECTOR_SIZE: int
