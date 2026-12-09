@@ -26,7 +26,7 @@ classifiers = [
 ]
 dependencies = [
     "dissect.cstruct>=4,<5",
-    "dissect.util>3,<4",
+    "dissect.util>3.25.dev23,<4", # TODO: Update with release
 ]
 dynamic = ["version"]
 
@@ -38,7 +38,7 @@ repository = "https://github.com/fox-it/dissect.volume"
 [project.optional-dependencies]
 dev = [
     "dissect.cstruct>=4.0.dev,<5.0.dev",
-    "dissect.util>=3.0.dev,<4.0.dev",
+    "dissect.util>=3.25.dev23,<4.0.dev", # TODO: Update with release
 ]
 
 [dependency-groups]
