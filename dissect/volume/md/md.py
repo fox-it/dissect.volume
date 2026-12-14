@@ -160,8 +160,8 @@ def find_super_block(fh: BinaryIO) -> tuple[int | None, int | None, int | None]:
         # 0.90.0
         (size & ~(c_md.MD_RESERVED_SECTORS - 1)) - c_md.MD_RESERVED_SECTORS,
         # Major version 1
-        # 0: At least 8K, but less than 12K, from end of device
-        size - 8 * 2,
+        # 0: At least 8K, but less than 12K, from end of device, aligned down to 4K
+        (size - 8 * 2) & ~(4 * 2 - 1),
         # 1: At start of device
         0,
         # 2: 4K from start of device.
