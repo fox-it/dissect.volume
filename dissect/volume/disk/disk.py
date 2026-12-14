@@ -82,7 +82,14 @@ class Disk:
         for partition in main_scheme.partitions:
             # BSD disklabel can also be relative from any other partition
             if partition.type in BSD.TYPES:
-                self.scheme = BSD(partition.open(), sector_size=self.sector_size)
+                try:
+                    bsd = BSD(partition.open(), sector_size=self.sector_size)
+                except Exception:
+                    # Not (or no longer) a valid disklabel, keep the slice itself as a partition
+                    self.partitions.append(partition)
+                    continue
+
+                self.scheme = bsd
                 self.partitions.extend(self.scheme.partitions)
             else:
                 self.partitions.append(partition)
