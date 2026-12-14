@@ -86,6 +86,15 @@ def fat(request: pytest.FixtureRequest) -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def gpt_md() -> Iterator[BinaryIO]:
+    # sgdisk: p1 2048-6143 and p2 6144-10239 (FD00), p3 10240-10367 (8300) on a 10496 sector disk
+    # p1: mdadm --create --metadata=1.0 --level=1 --raid-devices=2 --assume-clean <p1> missing
+    # p2: the same with --metadata=0.90, data areas filled with the pattern of the other md tests
+    # p3: "PART3-START" and "PART3-LAST" in its first and last sector
+    yield from open_file_gz("_data/disk/gpt_md.bin.gz")
+
+
+@pytest.fixture
 def apm() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/apm.bin")
 
