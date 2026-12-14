@@ -44,7 +44,7 @@ from dissect.volume.raid.stream import RAID0Stream
             "fedora:raid4",
             "0baab6c0-a8b6-6d02-1f24-d25cb6fc685c",
             4,
-            0x200000,
+            0x400000,
             512,
             id="raid4",
         ),
@@ -53,7 +53,7 @@ from dissect.volume.raid.stream import RAID0Stream
             "fedora:raid5",
             "04285eaf-4cf2-4b78-dbf9-550e7430ac94",
             5,
-            0x200000,
+            0x400000,
             512,
             id="raid5",
         ),
@@ -62,7 +62,7 @@ from dissect.volume.raid.stream import RAID0Stream
             "fedora:raid6",
             "bc6b1414-2b5d-0dbc-a9fe-6961381d366c",
             6,
-            0x200000,
+            0x400000,
             512,
             id="raid6",
         ),
@@ -80,7 +80,7 @@ from dissect.volume.raid.stream import RAID0Stream
             None,
             "810dec20-9deb-9b1b-6ae8-99361087e917",
             1,
-            0x178000,
+            0x2F0000,
             512,
             id="90_raid1",
         ),
@@ -99,6 +99,7 @@ def test_md_read(
     assert vd.name == name
     assert vd.uuid == uuid
     assert vd.level == level
+    # The same as the "Array Size" of mdadm --examine
     assert vd.size == size
 
     fh = vd.open()
