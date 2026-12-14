@@ -156,3 +156,53 @@ def test_lvm_sizes_mismatch_missing_dev_size(lvm_inconsistent_sizes: BinaryIO) -
 
     expected_data = b"A small file at the end of the disk"
     assert fh.read(len(expected_data)) == expected_data
+
+
+def _lvm_pattern(name: str, offset: int) -> bytes:
+    marker = f"<{name}:{offset:010x}>".encode()
+    return marker + b"\x00" * (512 - len(marker))
+
+
+@pytest.mark.parametrize(
+    ("lv_name", "size", "stripes", "stripe_size"),
+    [
+        ("s2_4k", 0x80000, [2], [8]),
+        ("s3_16k", 0x60000, [3], [32]),
+        ("s3_64k", 0x60000, [3], [128]),
+        ("mixed", 0x60000, [2, 1], [16, None]),
+        ("lin", 0x20000, [1], [None]),
+    ],
+)
+def test_lvm_striped(
+    lvm_striped: list[BinaryIO], lv_name: str, size: int, stripes: list[int], stripe_size: list[int | None]
+) -> None:
+    lvm = LVM2(lvm_striped)
+    lv = lvm.vg.logical_volumes[lv_name]
+
+    assert [seg.stripe_count for seg in lv.segments] == stripes
+    assert [seg.stripe_size for seg in lv.segments] == stripe_size
+
+    fh = lv.open()
+    assert fh.size == size
+
+    data = fh.read()
+    assert len(data) == size
+    for offset in range(0, size, 512):
+        assert data[offset : offset + 512] == _lvm_pattern(lv_name, offset)
+
+    # Unaligned read across a chunk boundary
+    fh.seek(0xFF0)
+    assert fh.read(0x20) == _lvm_pattern(lv_name, 0xE00)[0x1F0:] + _lvm_pattern(lv_name, 0x1000)[:0x10]
+
+
+def test_lvm_striped_truncated(lvm_striped: list[BinaryIO]) -> None:
+    """Test that the data of the other disks stays in place when one of the disk images ends early."""
+    data = lvm_striped[1].read()
+    devices = [lvm_striped[0], io.BytesIO(data[: len(data) // 2]), lvm_striped[2]]
+    data = LVM2(devices).vg.logical_volumes["s2_4k"].open().read()
+
+    # Every other 4 KiB chunk is on the second disk, past the end of its image
+    assert len(data) == 0x80000
+    for offset in range(0, len(data), 512):
+        expected = b"\x00" * 512 if offset & 0x1000 else _lvm_pattern("s2_4k", offset)
+        assert data[offset : offset + 512] == expected
