@@ -91,6 +91,14 @@ def apm() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def apm_2k() -> Iterator[BinaryIO]:
+    # APM with 2048-byte blocks, written by the spec: driver descriptor with block size 2048 in block 0, one map
+    # entry at the start of each of blocks 1-3: map (1, 63 blocks), "first" (64, 128), "second" (256, 64)
+    # "PARTn-START" and "PARTn-LAST" in the first and last 512 bytes of partitions 2 and 3
+    yield from open_file_gz("_data/disk/apm_2k.bin.gz")
+
+
+@pytest.fixture
 def bsd() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/bsd.bin")
 
