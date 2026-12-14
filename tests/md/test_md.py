@@ -129,6 +129,18 @@ def test_md_raid0_zones(md_raid0: list[BinaryIO]) -> None:
     assert len(fh.zones[1].devices) == 2
 
 
+def test_md_raid0_equal_members(md_raid0_equal: list[BinaryIO]) -> None:
+    """Test a RAID0 set of equal members whose size is not a multiple of the stripe size."""
+    vd = MD(md_raid0_equal).configurations[0].virtual_disks[0]
+    assert vd.size == 0x600000
+
+    fh = vd.open()
+    assert len(fh.zones) == 1
+
+    for i in range(1, (vd.size // 4096) + 1):
+        assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
+
+
 def test_md_search_sb_none_size() -> None:
     fh = BytesIO()
     fh.size = None
