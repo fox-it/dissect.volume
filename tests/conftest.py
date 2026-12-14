@@ -51,6 +51,18 @@ def lvm_inconsistent_sizes() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def lvm_thin_pool() -> Iterator[BinaryIO]:
+    # One 4 MiB PV of VG testvg_thin with 64 KiB extents, written by the LVM2 on-disk format with the thin pool
+    # metadata written by thin_restore (checked with thin_check), and checked with pvck and lvs on a loop device.
+    # Thin pool "data" with 64 KiB blocks and three thin LVs of 4 blocks:
+    #   vm-100-disk-0: blocks 0 and 2 provisioned (block 2 rewritten after the snapshot)
+    #   snap_vm-100-disk-0_before: lvcreate -s vg/vm-100-disk-0, shares block 0 and keeps the old block 2
+    #   ext_on_base: lvcreate -s --thinpool vg/data vg/base (read-only "base" as external origin), block 0 written
+    # Every 512-byte sector of written data starts with "<lv:offset>".
+    yield from open_file_gz("_data/lvm/lvm-thin-pool.bin.gz")
+
+
+@pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
 

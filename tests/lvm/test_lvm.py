@@ -156,3 +156,44 @@ def test_lvm_sizes_mismatch_missing_dev_size(lvm_inconsistent_sizes: BinaryIO) -
 
     expected_data = b"A small file at the end of the disk"
     assert fh.read(len(expected_data)) == expected_data
+
+
+def _thin_block(name: str | None, offset: int) -> bytes:
+    if name is None:
+        return b"\x00" * 0x10000
+    return b"".join(f"<{name}:{i:010x}>".encode().ljust(512, b"\x00") for i in range(offset, offset + 0x10000, 512))
+
+
+@pytest.mark.parametrize(
+    ("lv_name", "blocks"),
+    [
+        ("vm-100-disk-0", [("vm-100-disk-0", 0), None, ("vm-100-disk-0", 0x20000), None]),
+        ("snap_vm-100-disk-0_before", [("vm-100-disk-0", 0), None, ("snap_vm-100-disk-0_before", 0x20000), None]),
+        ("ext_on_base", [("ext_on_base", 0), ("base", 0x10000), ("base", 0x20000), ("base", 0x30000)]),
+    ],
+)
+def test_lvm_thin_reads(lvm_thin_pool: BinaryIO, lv_name: str, blocks: list[tuple[str, int] | None]) -> None:
+    """Test reads of thin volumes across provisioned and unprovisioned blocks, and from an external origin."""
+    lvm = LVM2(lvm_thin_pool)
+    fh = lvm.vg.logical_volumes[lv_name].open()
+    expected = b"".join(_thin_block(*block) if block else _thin_block(None, 0) for block in blocks)
+
+    # One read over all blocks
+    assert fh.read() == expected
+
+    # Block by block, and reads that start in one block and end in the next
+    for offset, length in ((0, 0x10000), (0x10000, 0x10000), (0x8000, 0x10000), (0x18000, 0x20000)):
+        fh.seek(offset)
+        assert fh.read(length) == expected[offset : offset + length]
+
+
+def test_lvm_thin_truncated(lvm_thin_pool: BinaryIO) -> None:
+    """Test that a block that is cut off by the end of the disk image is filled with zeros."""
+    data = lvm_thin_pool.read()
+    marker = data.index(b"<vm-100-disk-0:0000020000>")
+    fh = LVM2(io.BytesIO(data[: marker + 0x8000])).vg.logical_volumes["vm-100-disk-0"].open()
+
+    # The second half of block 2 is missing
+    expected = _thin_block("vm-100-disk-0", 0) + _thin_block(None, 0)
+    expected += _thin_block("vm-100-disk-0", 0x20000)[:0x8000] + b"\x00" * 0x18000
+    assert fh.read() == expected
