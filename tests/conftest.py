@@ -56,6 +56,14 @@ def mbr() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def mbr_logical() -> Iterator[BinaryIO]:
+    # 10240 sectors, sfdisk: 1 start=2048, size=1024 / 2 start=3072, size=5120, type=5 / 3 start=8192, size=1024 /
+    # logicals 5, 6, 7 of 512 sectors at 3584, 4608, 5632, the EBR of 6 has its link entry before its data entry
+    # "PARTn-START" and "PARTn-LAST" in the first and last sector of every data partition
+    yield from open_file_gz("_data/disk/mbr_logical.bin.gz")
+
+
+@pytest.fixture
 def gpt() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/gpt.bin")
 

@@ -70,3 +70,22 @@ def test_mbr_boot_code_with_jump() -> None:
     assert len(m.partitions) == 1
     assert m.partitions[0].offset == 2048 * 512
     assert m.partitions[0].type == 0x83
+
+
+def test_mbr_logical_numbers(mbr_logical: BinaryIO) -> None:
+    d = disk.Disk(mbr_logical)
+
+    assert isinstance(d.scheme, MBR)
+    assert [(p.number, p.offset // 512, p.size // 512, p.type) for p in d.partitions] == [
+        (1, 2048, 1024, 0x83),
+        (5, 3584, 512, 0x83),
+        (6, 4608, 512, 0x82),
+        (7, 5632, 512, 0x07),
+        (3, 8192, 1024, 0x83),
+    ]
+
+    for partition in d.partitions:
+        fh = partition.open()
+        assert fh.read(512).startswith(f"PART{partition.number}-START".encode())
+        fh.seek(partition.size - 512)
+        assert fh.read(512).startswith(f"PART{partition.number}-LAST".encode())
