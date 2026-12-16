@@ -50,6 +50,48 @@ def lvm_inconsistent_sizes() -> Iterator[BinaryIO]:
     yield from open_file_gz("_data/lvm/lvm-inconsistent-sizes.bin.gz")
 
 
+# The following LVM2 images are written by the LVM2 on-disk format with fixed UUIDs and seqno values, and were
+# checked with pvck and the lvm tools on loop devices. Every 512-byte sector of an LV starts with "<lv:offset>".
+
+
+@pytest.fixture
+def lvm_metadata_wrap() -> Iterator[BinaryIO]:
+    # One PV with a 124 KiB metadata area (pvcreate --metadatasize) whose current metadata (seqno 8) wraps around
+    # the end of the area and continues after the mda_header, as after many metadata updates with lvchange
+    yield from open_file_gz("_data/lvm/lvm-wrap.bin.gz")
+
+
+@pytest.fixture
+def lvm_metadata_ignored() -> Iterator[list[BinaryIO]]:
+    # vgcreate vg pv0 pv1 pv2; lvcreate -n early; vgchange --vgmetadatacopies 1; lvcreate -n late; lvextend early;
+    # lvcreate -n later: the metadata areas of pv0 and pv2 are flagged ignored and still hold seqno 3
+    yield from open_files_gz([f"_data/lvm/lvm-mda-ignored-{i}.bin.gz" for i in range(3)])
+
+
+@pytest.fixture
+def lvm_metadata_stale() -> Iterator[list[BinaryIO]]:
+    # Two PVs after an interrupted metadata update: pv0 holds seqno 4 (LV a), pv1 seqno 5 (LVs a and b)
+    yield from open_files_gz([f"_data/lvm/lvm-stale-{i}.bin.gz" for i in range(2)])
+
+
+@pytest.fixture
+def lvm_orphan() -> Iterator[BinaryIO]:
+    # pvcreate only: a PV label with an empty metadata area
+    yield from open_file_gz("_data/lvm/lvm-orphan.bin.gz")
+
+
+@pytest.fixture
+def lvm_no_metadata_area() -> Iterator[list[BinaryIO]]:
+    # pvcreate --pvmetadatacopies 0 pv0; pvcreate pv1; vgcreate vg pv0 pv1; LVs on_pv0, on_pv1 and spans
+    yield from open_files_gz([f"_data/lvm/lvm-mda0-{i}.bin.gz" for i in range(2)])
+
+
+@pytest.fixture
+def lvm_metadata_damaged() -> Iterator[BinaryIO]:
+    # pvcreate --pvmetadatacopies 2, with the mda_header of the first metadata area zeroed afterwards
+    yield from open_file_gz("_data/lvm/lvm-mda2-damaged.bin.gz")
+
+
 @pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
