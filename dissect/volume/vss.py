@@ -415,16 +415,12 @@ class BlockMap:
         reversemap = self.reverse
         key = descriptor.original_offset // BLOCK_SIZE
 
+        # A forwarder points to the incoming block by its original offset.
         if not descriptor.is_overlay:
-            revkey = descriptor.relative_offset // BLOCK_SIZE
-            try:
-                revexist = reversemap[revkey]
-            except KeyError:
-                revexist = None
-
-            if revexist:
-                descriptor.original_offset = revexist.relative_offset
-                del reversemap[revkey]
+            previous = reversemap.pop(key, None)
+            if previous is not None:
+                descriptor.original_offset = previous.original_offset
+                key = descriptor.original_offset // BLOCK_SIZE
 
         if descriptor.is_forwarder and descriptor.original_offset == descriptor.relative_offset:
             return
