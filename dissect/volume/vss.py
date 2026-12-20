@@ -14,6 +14,8 @@ from dissect.volume.c_vss import BLOCK_FLAG, RECORD_TYPE, c_vss
 from dissect.volume.exceptions import Error
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from dissect.cstruct import Structure
 
 log = logging.getLogger(__name__)
@@ -313,6 +315,19 @@ class StoreStream(AlignedStream):
         return b"".join(r)
 
 
+def _iter_store_entries(data: bytes, entry_size: int) -> Iterator[memoryview]:
+    # Each block starts on a fresh entry boundary. Range descriptors leave eight bytes of padding.
+    payload_size = STORE_BLOCK_SIZE - len(c_vss.store_header)
+    buf = memoryview(data)
+    empty = bytes(entry_size)
+    for offset in range(0, len(buf), payload_size):
+        payload = buf[offset : offset + payload_size]
+        for pos in range(0, len(payload) - entry_size + 1, entry_size):
+            entry = payload[pos : pos + entry_size]
+            if entry != empty:
+                yield entry
+
+
 class BlockList:
     def __init__(self, store: Store, offset: int):
         self.store = store
@@ -329,12 +344,8 @@ class BlockList:
             )
 
         # t = time.time()
-        buf = memoryview(data)
         self.map = BlockMap()
-        for entry_offset in range(0, len(data), STORE_BLOCKLIST_ENTRY_SIZE):
-            entry_buf = buf[entry_offset : entry_offset + STORE_BLOCKLIST_ENTRY_SIZE]
-            if entry_buf == b"\x00" * STORE_BLOCKLIST_ENTRY_SIZE:
-                break
+        for entry_buf in _iter_store_entries(data, STORE_BLOCKLIST_ENTRY_SIZE):
             entry = BlockDescriptor(entry_buf)
             # self.entries.append(entry)
             self.map.add(entry)
@@ -354,12 +365,8 @@ class RangeList:
                 f" (got 0x{self.header.record_type:x}, expected 0x{RECORD_TYPE.STORE_BLOCK_RANGE:x}"
             )
 
-        buf = memoryview(data)
         self.entries = []
-        for entry_offset in range(0, len(data), STORE_RANGELIST_ENTRY_SIZE):
-            entry_buf = buf[entry_offset : entry_offset + STORE_RANGELIST_ENTRY_SIZE]
-            if entry_buf == b"\x00" * STORE_RANGELIST_ENTRY_SIZE:
-                break
+        for entry_buf in _iter_store_entries(data, STORE_RANGELIST_ENTRY_SIZE):
             entry = c_vss.range_descriptor(entry_buf)
             self.entries.append(entry)
 
