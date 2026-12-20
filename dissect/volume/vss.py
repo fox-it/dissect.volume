@@ -170,7 +170,9 @@ class Store:
         return StoreBitmap(self, self.desc3.store_bitmap_offset)
 
     @cached_property
-    def previous_bitmap(self) -> StoreBitmap:
+    def previous_bitmap(self) -> StoreBitmap | None:
+        if self.desc3.store_previous_bitmap_offset == 0:
+            return None
         return StoreBitmap(self, self.desc3.store_previous_bitmap_offset)
 
     def read_block(self, block: int, active_store: Store | None = None) -> bytes:
@@ -209,8 +211,11 @@ class Store:
                     # print("found reverse descriptor, reading from volume")
                     self.fh.seek(block * BLOCK_SIZE)
                     buf = self.fh.read(BLOCK_SIZE)
-                elif self.bitmap.in_use(block) and (not self.previous_bitmap or self.previous_bitmap.in_use(block)):
-                    # print("sparse block?")
+                elif (
+                    active_store is self
+                    and self.bitmap.is_set(block)
+                    and (self.previous_bitmap is None or self.previous_bitmap.is_set(block))
+                ):
                     buf = b"\x00" * BLOCK_SIZE
                 else:
                     # print("nothing matched, reading from volume")
