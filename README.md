@@ -1,7 +1,7 @@
 # dissect.volume
 
-A Dissect module implementing a parser for different disk volume and partition systems, for example LVM2, GPT and MBR.
-For more information, please see [the documentation](https://docs.dissect.tools/en/latest/projects/dissect.volume/index.html).
+A Dissect module implementing a parser for different disk volume and partition systems, for example LVM2, GPT, MBR
+and the disk labels of Solaris. For more information, please see [the documentation](https://docs.dissect.tools/en/latest/projects/dissect.volume/index.html).
 
 ## Requirements
 

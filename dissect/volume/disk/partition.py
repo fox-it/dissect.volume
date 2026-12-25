@@ -8,7 +8,7 @@ from dissect.util.stream import RangeStream
 if TYPE_CHECKING:
     from dissect.cstruct import Structure
 
-    from dissect.volume.disk.schemes import APM, BSD, GPT, MBR
+    from dissect.volume.disk.schemes import APM, BSD, GPT, MBR, VTOC
 
 
 PARTITION_TYPES = {
@@ -188,7 +188,7 @@ class Partition:
         number: The partition number (1-indexed).
         offset: The offset of the partition in bytes.
         size: The size of the partition in bytes.
-        type: The partition type. This is either an integer (MBR, BSD), a string (APM),
+        type: The partition type. This is either an integer (MBR, BSD, VTOC), a string (APM),
               or a UUID object (GPT).
         name: The partition name (if available).
         flags: The partition flags (if available).
@@ -199,7 +199,7 @@ class Partition:
 
     def __init__(
         self,
-        disk: APM | BSD | GPT | MBR,
+        disk: APM | BSD | GPT | MBR | VTOC,
         number: int,
         offset: int,
         size: int,
