@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, BinaryIO
 
-from dissect.volume.disk.schemes import APM, BSD, GPT, MBR
+from dissect.volume.disk.schemes import APM, BSD, GPT, MBR, VTOC
 from dissect.volume.exceptions import DiskError
 
 if TYPE_CHECKING:
@@ -17,6 +17,7 @@ class Disk:
         - GPT (GUID Partition Table)
         - APM (Apple Partition Map)
         - BSD disklabel (contained in another partition or standalone)
+        - VTOC, the disk label of Solaris (contained in another partition or standalone)
 
     Args:
         fh: File-like object of a disk containing a partition scheme.
@@ -28,7 +29,7 @@ class Disk:
     def __init__(self, fh: BinaryIO, sector_size: int | None = None):
         self.fh = fh
         self.sector_size = sector_size or 512
-        self.scheme: APM | GPT | MBR | BSD = None
+        self.scheme: APM | GPT | MBR | BSD | VTOC = None
         self.partitions: list[Partition] = []
 
         errors = []
@@ -64,10 +65,10 @@ class Disk:
 
         else:
             # It's not MBR or GPT, try the other schemes
-            # BSD is usually contained in another scheme's partition, but it can also live standalone.
-            # We try to detect BSD as part of another scheme later on, so only try to detect BSD last
+            # BSD and VTOC are usually contained in another scheme's partition, but they can also live standalone.
+            # We try to detect those as part of another scheme later on, so only try to detect them last
             # as standalone.
-            for scheme in [APM, BSD]:
+            for scheme in [APM, BSD, VTOC]:
                 try:
                     self.fh.seek(0)
                     self.scheme = scheme(self.fh, sector_size=self.sector_size)
@@ -84,6 +85,13 @@ class Disk:
             if partition.type in BSD.TYPES:
                 self.scheme = BSD(partition.open(), sector_size=self.sector_size)
                 self.partitions.extend(self.scheme.partitions)
+            elif partition.type in VTOC.TYPES:
+                try:
+                    self.scheme = VTOC(partition.open(), sector_size=self.sector_size)
+                    self.partitions.extend(self.scheme.partitions)
+                except DiskError:
+                    # Linux uses one of these types for swap space
+                    self.partitions.append(partition)
             else:
                 self.partitions.append(partition)
 

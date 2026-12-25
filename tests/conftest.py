@@ -56,6 +56,16 @@ def mbr() -> Iterator[BinaryIO]:
 
 
 @pytest.fixture
+def vtoc() -> Iterator[BinaryIO]:
+    yield from open_file_gz("_data/disk/vtoc.bin.gz")
+
+
+@pytest.fixture
+def vtoc_sparc() -> Iterator[BinaryIO]:
+    yield from open_file_gz("_data/disk/vtoc_sparc.bin.gz")
+
+
+@pytest.fixture
 def gpt() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/gpt.bin")
 
