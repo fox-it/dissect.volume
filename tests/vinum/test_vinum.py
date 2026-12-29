@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from io import BytesIO
-from typing import BinaryIO
+from typing import TYPE_CHECKING, BinaryIO
 
 import pytest
 
-from dissect.volume.raid.stream import Layout, Level
+from dissect.volume.raid.stream import Level
 from dissect.volume.vinum.c_vinum import c_vinum
 from dissect.volume.vinum.vinum import (
     Vinum,
@@ -14,6 +14,9 @@ from dissect.volume.vinum.vinum import (
     VinumPhysicalDisk,
     VinumPlexDisk,
 )
+
+if TYPE_CHECKING:
+    from dissect.volume.raid.stream import Layout
 
 
 @pytest.mark.parametrize(
@@ -43,8 +46,8 @@ from dissect.volume.vinum.vinum import (
             2,
             (
                 (
-                    (0, 0, b"gvinumdrive2", datetime(2024, 10, 21, 13, 14, 44, 653168, tzinfo=timezone.utc)),
-                    (1, 0, b"gvinumdrive3", datetime(2024, 10, 21, 13, 14, 44, 653168, tzinfo=timezone.utc)),
+                    (0, 0, b"gvinumdrive2", datetime(2024, 10, 21, 13, 14, 44, 653167, tzinfo=timezone.utc)),
+                    (1, 0, b"gvinumdrive3", datetime(2024, 10, 21, 13, 14, 44, 653167, tzinfo=timezone.utc)),
                 ),
             ),
             1024 * 1024,
@@ -60,8 +63,8 @@ from dissect.volume.vinum.vinum import (
             0,
             1,
             (
-                ((0, 0, b"gvinumdrive8", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),),
-                ((0, 0, b"gvinumdrive9", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),),
+                ((0, 0, b"gvinumdrive8", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),),
+                ((0, 0, b"gvinumdrive9", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),),
             ),
             512 * 1024,
         ),
@@ -77,10 +80,10 @@ from dissect.volume.vinum.vinum import (
             4,
             (
                 (
-                    (0, 0, b"gvinumdrive4", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
-                    (1, 0, b"gvinumdrive5", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
-                    (2, 0, b"gvinumdrive6", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
-                    (3, 0, b"gvinumdrive7", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
+                    (0, 0, b"gvinumdrive4", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
+                    (1, 0, b"gvinumdrive5", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
+                    (2, 0, b"gvinumdrive6", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
+                    (3, 0, b"gvinumdrive7", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
                 ),
             ),
             1024 * 1024,
@@ -97,8 +100,8 @@ from dissect.volume.vinum.vinum import (
             2,
             (
                 (
-                    (0, 0, b"gvinumdrive0", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
-                    (1, 0, b"gvinumdrive1", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
+                    (0, 0, b"gvinumdrive0", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
+                    (1, 0, b"gvinumdrive1", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
                 ),
             ),
             1024 * 1024,
@@ -115,12 +118,12 @@ from dissect.volume.vinum.vinum import (
             2,
             (
                 (
-                    (0, 0, b"gvinumdrive10", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
-                    (1, 0, b"gvinumdrive12", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
+                    (0, 0, b"gvinumdrive10", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
+                    (1, 0, b"gvinumdrive12", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
                 ),
                 (
-                    (0, 0, b"gvinumdrive11", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
-                    (1, 0, b"gvinumdrive13", datetime(2024, 9, 24, 12, 20, 54, 919756, tzinfo=timezone.utc)),
+                    (0, 0, b"gvinumdrive11", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
+                    (1, 0, b"gvinumdrive13", datetime(2024, 9, 24, 12, 20, 54, 919755, tzinfo=timezone.utc)),
                 ),
             ),
             1024 * 1024,

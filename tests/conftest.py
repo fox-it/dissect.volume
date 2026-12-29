@@ -46,6 +46,11 @@ def lvm_mirror() -> Iterator[list[BinaryIO]]:
 
 
 @pytest.fixture
+def lvm_inconsistent_sizes() -> Iterator[BinaryIO]:
+    yield from open_file_gz("_data/lvm/lvm-inconsistent-sizes.bin.gz")
+
+
+@pytest.fixture
 def mbr() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/mbr.bin")
 
@@ -73,6 +78,11 @@ def gpt_esxi() -> Iterator[BinaryIO]:
 @pytest.fixture
 def gpt_no_name_xff() -> Iterator[BinaryIO]:
     yield from open_file("_data/disk/gpt_no_name_xff.bin")
+
+
+@pytest.fixture(params=["fat12", "fat16", "fat32"])
+def fat(request: pytest.FixtureRequest) -> Iterator[BinaryIO]:
+    yield from open_file(f"_data/disk/{request.param}.bin")
 
 
 @pytest.fixture

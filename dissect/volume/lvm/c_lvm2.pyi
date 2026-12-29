@@ -14,6 +14,7 @@ class _c_lvm(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             id: __cs__.CharArray | None = ...,
             sector: _c_lvm.uint64 | None = ...,
             crc: _c_lvm.uint32 | None = ...,
@@ -27,7 +28,7 @@ class _c_lvm(__cs__.cstruct):
         pv_uuid: __cs__.CharArray
         device_size: _c_lvm.uint64
         @overload
-        def __init__(self, pv_uuid: __cs__.CharArray | None = ..., device_size: _c_lvm.uint64 | None = ...): ...
+        def __init__(self, /, pv_uuid: __cs__.CharArray | None = ..., device_size: _c_lvm.uint64 | None = ...): ...
         @overload
         def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
 
@@ -35,7 +36,7 @@ class _c_lvm(__cs__.cstruct):
         offset: _c_lvm.uint64
         size: _c_lvm.uint64
         @overload
-        def __init__(self, offset: _c_lvm.uint64 | None = ..., size: _c_lvm.uint64 | None = ...): ...
+        def __init__(self, /, offset: _c_lvm.uint64 | None = ..., size: _c_lvm.uint64 | None = ...): ...
         @overload
         def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
 
@@ -48,6 +49,7 @@ class _c_lvm(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             checksum: _c_lvm.uint32 | None = ...,
             magic: __cs__.CharArray | None = ...,
             version: _c_lvm.uint32 | None = ...,
@@ -65,6 +67,7 @@ class _c_lvm(__cs__.cstruct):
         @overload
         def __init__(
             self,
+            /,
             offset: _c_lvm.uint64 | None = ...,
             size: _c_lvm.uint64 | None = ...,
             checksum: _c_lvm.uint32 | None = ...,
@@ -75,13 +78,3 @@ class _c_lvm(__cs__.cstruct):
 
 # Technically `c_lvm` is an instance of `_c_lvm`, but then we can't use it in type hints
 c_lvm: TypeAlias = _c_lvm
-
-SECTOR_SIZE: int
-
-LABEL_SCAN_SECTORS: int
-
-STATUS_FLAG_ALLOCATABLE: str
-STATUS_FLAG_RESIZEABLE: str
-STATUS_FLAG_READ: str
-STATUS_FLAG_VISIBLE: str
-STATUS_FLAG_WRITE: str
