@@ -39,6 +39,21 @@ class PhysicalDisk:
 
 
 class VirtualDisk:
+    """A virtual disk of a RAID configuration.
+
+    Args:
+        name: The name of the virtual disk.
+        uuid: The identifier of the virtual disk.
+        size: The size of the virtual disk in bytes.
+        level: The RAID level, see :class:`~dissect.volume.raid.stream.Level`.
+        layout: The layout for the RAID level, with the same values as Linux MD.
+        stripe_size: The number of bytes in a stripe on a single disk.
+        num_disks: The number of disks in the set, including missing disks.
+        disk_map: The available disks, with the offset of the data of this virtual disk on each of them.
+        used_dev_size: The number of bytes this virtual disk uses on each disk, which can be less than the size of the
+            disk. Only required for RAID10 with far copies, to find those copies. Called "Used Dev Size" by mdadm.
+    """
+
     def __init__(
         self,
         name: str,
@@ -49,6 +64,8 @@ class VirtualDisk:
         stripe_size: int,
         num_disks: int,
         disk_map: DiskMap,
+        *,
+        used_dev_size: int | None = None,
     ):
         self.name = name
         self.uuid = uuid
@@ -58,6 +75,7 @@ class VirtualDisk:
         self.stripe_size = stripe_size
         self.num_disks = num_disks
         self.disk_map = disk_map
+        self.used_dev_size = used_dev_size
 
     def open(self) -> BinaryIO:
         """Return a file-like object of the RAID volume in this set."""

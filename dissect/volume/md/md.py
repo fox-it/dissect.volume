@@ -58,12 +58,22 @@ class MDVirtualDisk(VirtualDisk):
             size = 0
             for _, disk in disk_map.values():
                 size += disk.size & ~(reference_disk.chunk_size - 1)
-        elif reference_disk.level in (Level.RAID1, Level.RAID4, Level.RAID5, Level.RAID6, Level.RAID10):
-            size = reference_disk.sb.size * SECTOR_SIZE
+        elif reference_disk.level == Level.RAID1:
+            size = reference_disk.dev_sectors * SECTOR_SIZE
+        elif reference_disk.level in (Level.RAID4, Level.RAID5, Level.RAID6):
+            # Reference: raid5_size
+            data_disks = reference_disk.raid_disks - (2 if reference_disk.level == Level.RAID6 else 1)
+            chunks_per_disk = reference_disk.dev_sectors // reference_disk.chunk_sectors
+            size = chunks_per_disk * data_disks * reference_disk.chunk_size
+        elif reference_disk.level == Level.RAID10:
+            # Reference: raid10_size
+            near_copies = reference_disk.layout & 0xFF
+            far_copies = (reference_disk.layout >> 8) & 0xFF
+            chunks_per_disk = reference_disk.dev_sectors // reference_disk.chunk_sectors // far_copies
+            size = chunks_per_disk * reference_disk.raid_disks // near_copies * reference_disk.chunk_size
         else:
             raise ValueError(
-                "Invalid MD RAID configuration: No valid RAID level found for the reference disk, found: %d",
-                reference_disk.level,
+                f"Invalid MD RAID configuration: No valid RAID level for the reference disk: {reference_disk.level}"
             )
 
         super().__init__(
@@ -75,6 +85,7 @@ class MDVirtualDisk(VirtualDisk):
             reference_disk.chunk_size,
             reference_disk.raid_disks,
             disk_map,
+            used_dev_size=reference_disk.dev_sectors * SECTOR_SIZE,
         )
 
 
@@ -108,6 +119,7 @@ class MDPhysicalDisk(PhysicalDisk):
             self.chunk_size = self.chunk_sectors * SECTOR_SIZE
             self.data_offset = self.sb.data_offset
             self.data_size = self.sb.data_size
+            self.dev_sectors = self.sb.size
             self.dev_number = self.sb.dev_number
             self.device_uuid = UUID(bytes_le=self.sb.device_uuid)
 
@@ -127,6 +139,7 @@ class MDPhysicalDisk(PhysicalDisk):
             self.chunk_sectors = self.chunk_size // SECTOR_SIZE
             self.data_offset = 0
             self.data_size = sb_offset
+            self.dev_sectors = self.sb.size * 2  # 0.90 stores the size in KiB, 1.x in sectors
             self.dev_number = self.sb.this_disk.number
             self.device_uuid = None
             self.raid_disk = self.sb.disks[self.dev_number].raid_disk

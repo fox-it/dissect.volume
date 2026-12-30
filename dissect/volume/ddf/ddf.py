@@ -106,6 +106,7 @@ class DDFVirtualDisk(VirtualDisk):
             (2**self.vdcr.strip_size) * block_size,
             num_disks,
             disks,
+            used_dev_size=self.vdcr.block_count * block_size,
         )
 
     @property
@@ -250,6 +251,7 @@ class VirtualDiskConfigurationRecord:
         self.secondary_element_count = self.header.Secondary_Element_Count
         self.secondary_element_seq = self.header.Secondary_Element_Seq
         self.secondary_raid_level = self.header.Secondary_RAID_Level
+        self.block_count = self.header.Block_Count
         self.size = self.header.VD_Size
         self.block_size = self.header.Block_Size
         self.rotate_parity_count = self.header.Rotate_Parity_Count

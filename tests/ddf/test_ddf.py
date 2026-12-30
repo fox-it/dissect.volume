@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import BinaryIO
+
 import pytest
 
 from dissect.volume.ddf.ddf import DDF
@@ -80,3 +82,17 @@ def test_ddf_read(
     fh = vd.open()
     for i in range(1, num_test_blocks + 1):
         assert fh.read(4096) == i.to_bytes(2, "little") * 2048
+
+
+# Disks 0 and 2 are mirrors of each other, and so are disks 1 and 3
+@pytest.mark.parametrize("disks", [(0, 1), (0, 3), (1, 2), (2, 3)])
+def test_ddf_raid10_fallback(ddf_raid10: list[BinaryIO], disks: tuple[int, int]) -> None:
+    """Test that a RAID10 set is readable with only one disk of each mirror."""
+    vd = DDF([ddf_raid10[i] for i in disks]).configurations[0].virtual_disks[0]
+
+    assert vd.size == 0x800000
+    assert vd.used_dev_size == 0x400000
+
+    fh = vd.open()
+    for i in range(1, 512 + 1):
+        assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
