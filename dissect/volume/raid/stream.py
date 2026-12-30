@@ -8,6 +8,8 @@ from dissect.util.stream import AlignedStream, MappingStream
 from dissect.volume.exceptions import RAIDError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from dissect.volume.raid.raid import DiskMap, PhysicalDisk, VirtualDisk
 
 
@@ -375,7 +377,10 @@ class RAID456Stream(AlignedStream):
 
 
 class RAID10Stream(AlignedStream):
-    """Implements a stream on a RAID10 set."""
+    """Implements a stream on a RAID10 set.
+
+    If a disk is missing, its data is read from a disk that has another copy.
+    """
 
     def __init__(self, virtual_disk: VirtualDisk):
         self.virtual_disk = virtual_disk
@@ -399,73 +404,71 @@ class RAID10Stream(AlignedStream):
             # "Improved" and fixed layout
             self.far_set_size = self.far_copies * self.near_copies
         else:
-            raise ValueError("Invalid RAID10 layout: {layout:#x}")
+            raise ValueError(f"Invalid RAID10 layout: {layout:#x}")
 
-        self.last_far_set_start = ((self.raid_disks / self.far_set_size) - 1) * self.far_set_size
+        self.last_far_set_start = ((self.raid_disks // self.far_set_size) - 1) * self.far_set_size
         self.last_far_set_size = self.far_set_size + (self.raid_disks % self.far_set_size)
 
+        # The number of stripes between two far copies
+        # Reference: calc_sectors
+        self.stride = 1
+        if self.far_copies > 1 and not self.far_offset:
+            # Every far copy has its own section on the disks, so this is the size of a section
+            self.stride = virtual_disk.used_dev_size // virtual_disk.stripe_size // self.far_copies
+
         super().__init__(self.virtual_disk.size, self.virtual_disk.stripe_size)
+
+    def _get_copies(self, stripe_number: int) -> Iterator[tuple[int, int]]:
+        """Yield the disk index and the stripe on that disk for every copy of the given stripe number."""
+        # Reference: __raid10_find_phys
+        stripe, dev = divmod(stripe_number * self.near_copies, self.raid_disks)
+
+        if self.far_offset:
+            stripe *= self.far_copies
+
+        for _ in range(self.near_copies):
+            far_dev, far_stripe = dev, stripe
+
+            for _ in range(self.far_copies):
+                yield far_dev, far_stripe
+
+                far_set_start = far_dev // self.far_set_size * self.far_set_size
+                far_dev += self.near_copies
+
+                if self.raid_disks % self.far_set_size and far_dev > self.last_far_set_start:
+                    # The last set also has the remaining disks
+                    far_dev = self.last_far_set_start + (far_dev - self.last_far_set_start) % self.last_far_set_size
+                else:
+                    far_dev = far_set_start + far_dev % self.far_set_size
+
+                far_stripe += self.stride
+
+            dev += 1
+            if dev >= self.raid_disks:
+                dev = 0
+                stripe += 1
 
     def _read(self, offset: int, length: int) -> bytes:
         result = []
 
         stripe_size = self.virtual_disk.stripe_size
         while length:
-            # Reference: __raid10_find_phys
             stripe_number, offset_in_stripe = divmod(offset, stripe_size)
-            stripe, dev = divmod(stripe_number * self.near_copies, self.raid_disks)
 
-            if self.far_offset:
-                stripe *= self.far_copies
-
-            if dev in self.devices:
-                # Happy path, we have the requested device
-                device_start, device = self.disk_map[dev]
+            for dev, stripe in self._get_copies(stripe_number):
+                if dev in self.disk_map:
+                    device_start, device = self.disk_map[dev]
+                    offset_on_disk = device.offset + device_start + (stripe * stripe_size) + offset_in_stripe
+                    break
             else:
-                # Sad path, we have to find the mirror device
-                devs = []
-                for _ in range(0, self.near_copies):
-                    d = dev
-                    s = stripe
-
-                    devs.append((d, s))
-
-                    for _ in range(1, self.far_copies):
-                        set = d // self.far_set_size
-                        d += self.near_copies
-
-                        if self.raid_disks % self.far_set_size and d > self.last_far_set_start:
-                            d -= self.last_far_set_start
-                            d %= self.last_far_set_size
-                            d += self.last_far_set_start
-                        else:
-                            d %= self.far_set_size
-                            d += self.far_set_size * set
-
-                        # Actually supposed to add the stride size, but this seems to work in most common cases
-                        s += 1
-                        devs.append((d, s))
-
-                    dev += 1
-                    if dev >= self.raid_disks:
-                        dev = 0
-                        stripe += 1
-
-                for d, s in devs:
-                    if d in self.devices:
-                        device_start, device = self.devices[d]
-                        stripe = s
-                        break
-                else:
-                    raise RAIDError(
-                        f"Unable to find device for offset {offset} in RAID10 set "
-                        f"{self.virtual_disk.uuid} ({self.virtual_disk.name})"
-                    )
+                raise RAIDError(
+                    f"Unable to find device for offset {offset} in RAID10 set "
+                    f"{self.virtual_disk.uuid} ({self.virtual_disk.name})"
+                )
 
             stripe_remaining = stripe_size - offset_in_stripe
             read_length = min(length, stripe_remaining)
 
-            offset_on_disk = device.offset + device_start + (stripe * stripe_size) + offset_in_stripe
             device.fh.seek(offset_on_disk)
             result.append(device.fh.read(length))
 

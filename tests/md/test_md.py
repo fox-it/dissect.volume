@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from itertools import combinations, product
 from typing import BinaryIO
 
 import pytest
@@ -72,7 +73,7 @@ from dissect.volume.raid.stream import RAID0Stream
             "fedora:raid10",
             "60d4301a-e126-1f61-86d6-86066e59bbce",
             10,
-            0x200000,
+            0x400000,
             512,
             id="raid10-near",
         ),
@@ -81,7 +82,7 @@ from dissect.volume.raid.stream import RAID0Stream
             "fedora:raid10",
             "002d36c1-461d-a24d-1f66-5a18a8dc4ac4",
             10,
-            0x200000,
+            0x400000,
             512,
             id="raid10-offset",
         ),
@@ -90,25 +91,16 @@ from dissect.volume.raid.stream import RAID0Stream
             "fedora:raid10",
             "372f3c42-2686-c157-b6ef-9a01ff20485f",
             10,
-            0x200000,
+            0x400000,
             512,
             id="raid10-far",
-        ),
-        pytest.param(
-            "md_raid10",
-            "fedora:raid10",
-            "624a35d7-72a4-01e5-b00e-ec9905cd32e7",
-            10,
-            0x200000,
-            512,
-            id="raid10",
         ),
         pytest.param(
             "md_90_raid1",
             None,
             "810dec20-9deb-9b1b-6ae8-99361087e917",
             1,
-            0x178000,
+            0x2F0000,
             512,
             id="90-raid1",
         ),
@@ -178,43 +170,59 @@ def test_md_raid1_multiple_disks(md_raid1: list[BinaryIO]) -> None:
         assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
 
 
-def test_md_raid10_fallback(md_raid10_near: list[BinaryIO]) -> None:
-    dev0, dev1, dev2, dev3 = md_raid10_near
+@pytest.mark.parametrize(
+    ("fixture", "disks"),
+    [
+        # Missing any one disk should work
+        *product(["md_raid10_near", "md_raid10_offset", "md_raid10_far"], combinations(range(4), 3)),
+        # Missing two disks should work as long as they don't have copies of the same data
+        ("md_raid10_near", (0, 2)),
+        ("md_raid10_near", (0, 3)),
+        ("md_raid10_near", (1, 2)),
+        ("md_raid10_near", (1, 3)),
+        ("md_raid10_offset", (0, 2)),
+        ("md_raid10_offset", (1, 3)),
+        ("md_raid10_far", (0, 2)),
+        ("md_raid10_far", (1, 3)),
+    ],
+)
+def test_md_raid10_fallback(fixture: str, disks: tuple[int, ...], request: pytest.FixtureRequest) -> None:
+    """Test that a RAID10 set with missing disks is readable if the other disks have a copy of all data."""
+    fhs = request.getfixturevalue(fixture)
+    vd = MD([fhs[i] for i in disks]).configurations[0].virtual_disks[0]
 
-    for devices in [
-        # Missing any one device should work
-        [dev0, dev1, dev2],
-        [dev0, dev1, dev3],
-        [dev0, dev2, dev3],
-        [dev1, dev2, dev3],
-        # Missing two devices should work as long as we have the right 2
-        [dev0, dev2],
-        [dev1, dev3],
-        [dev0, dev3],
-        [dev1, dev2],
-    ]:
-        md = MD(devices)
-        assert len(md.devices) == len(devices)
+    assert vd.size == 0x400000
 
-        fh = md.configurations[0].virtual_disks[0].open()
-        for j in range(1, 513):
-            assert fh.read(4096) == j.to_bytes(2, "little") * 2048
+    fh = vd.open()
+    for i in range(1, 512 + 1):
+        assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
 
-    # If we're missing a mirror or stripe, we should get an error
-    for devices in [
-        # Wrong 2 devices
-        [dev0, dev1],
-        [dev2, dev3],
-        # We don't have a mirror or stripe
-        [dev0],
-        [dev1],
-        [dev2],
-        [dev3],
-    ]:
-        md = MD(list(devices))
-        assert len(md.devices) == len(devices)
 
-        with pytest.raises(RAIDError, match=r"Unable to find device for offset \d+"):
-            fh = md.configurations[0].virtual_disks[0].open()
-            for j in range(1, 513):
-                assert fh.read(4096) == j.to_bytes(2, "little") * 2048
+@pytest.mark.parametrize(
+    ("fixture", "disks", "offset"),
+    [
+        ("md_raid10_near", (0,), 0x80000),
+        ("md_raid10_near", (0, 1), 0x80000),
+        ("md_raid10_near", (2, 3), 0),
+        ("md_raid10_offset", (0, 1), 0x100000),
+        ("md_raid10_offset", (0, 3), 0x80000),
+        ("md_raid10_offset", (1, 2), 0x180000),
+        ("md_raid10_offset", (2, 3), 0),
+        ("md_raid10_far", (0, 1), 0x100000),
+        ("md_raid10_far", (0, 3), 0x80000),
+        ("md_raid10_far", (1, 2), 0x180000),
+        ("md_raid10_far", (2, 3), 0),
+    ],
+)
+def test_md_raid10_missing_copies(
+    fixture: str, disks: tuple[int, ...], offset: int, request: pytest.FixtureRequest
+) -> None:
+    """Test that a RAID10 set is readable up to the first stripe that has no copy on any of the disks."""
+    fhs = request.getfixturevalue(fixture)
+
+    fh = MD([fhs[i] for i in disks]).configurations[0].virtual_disks[0].open()
+    for i in range(1, offset // 4096 + 1):
+        assert fh.read(4096) == i.to_bytes(2, "little") * 2048, f"Failed at block {i}"
+
+    with pytest.raises(RAIDError, match=f"Unable to find device for offset {offset} "):
+        fh.read(4096)
