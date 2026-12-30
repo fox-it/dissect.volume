@@ -58,8 +58,13 @@ class MDVirtualDisk(VirtualDisk):
             size = 0
             for _, disk in disk_map.values():
                 size += disk.size & ~(reference_disk.chunk_size - 1)
-        elif reference_disk.level in (Level.RAID1, Level.RAID4, Level.RAID5, Level.RAID6):
+        elif reference_disk.level == Level.RAID1:
             size = reference_disk.dev_sectors * SECTOR_SIZE
+        elif reference_disk.level in (Level.RAID4, Level.RAID5, Level.RAID6):
+            # Reference: raid5_size
+            data_disks = reference_disk.raid_disks - (2 if reference_disk.level == Level.RAID6 else 1)
+            chunks_per_disk = reference_disk.dev_sectors // reference_disk.chunk_sectors
+            size = chunks_per_disk * data_disks * reference_disk.chunk_size
         elif reference_disk.level == Level.RAID10:
             # Reference: raid10_size
             near_copies = reference_disk.layout & 0xFF
