@@ -346,22 +346,34 @@ class RangeList:
         self.store = store
         self.offset = offset
 
-        self.header, data = read_block(store.fh, offset, c_vss.store_header)
+        # Each block holds its own entries: a block's payload is not a multiple of the entry size, so the blocks are
+        # read one at a time instead of joined (as read_block does)
+        if offset == 0:
+            raise Error("VSS range list offset is 0")
 
-        if self.header.record_type != RECORD_TYPE.STORE_BLOCK_RANGE:
-            raise Error(
-                "invalid store header type for block list"
-                f" (got 0x{self.header.record_type:x}, expected 0x{RECORD_TYPE.STORE_BLOCK_RANGE:x}"
-            )
-
-        buf = memoryview(data)
+        self.header = None
         self.entries = []
-        for entry_offset in range(0, len(data), STORE_RANGELIST_ENTRY_SIZE):
-            entry_buf = buf[entry_offset : entry_offset + STORE_RANGELIST_ENTRY_SIZE]
-            if entry_buf == b"\x00" * STORE_RANGELIST_ENTRY_SIZE:
-                break
-            entry = c_vss.range_descriptor(entry_buf)
-            self.entries.append(entry)
+        chain = {}
+        while offset != 0:
+            _add_to_chain(chain, offset)
+            header, data = read_block_data(store.fh, offset, c_vss.store_header)
+            if header.record_type != RECORD_TYPE.STORE_BLOCK_RANGE:
+                raise Error(
+                    "invalid store header type for range list"
+                    f" (got 0x{header.record_type:x}, expected 0x{RECORD_TYPE.STORE_BLOCK_RANGE:x}"
+                )
+
+            if self.header is None:
+                self.header = header
+
+            buf = memoryview(data)
+            for entry_offset in range(0, len(data) - STORE_RANGELIST_ENTRY_SIZE + 1, STORE_RANGELIST_ENTRY_SIZE):
+                entry_buf = buf[entry_offset : entry_offset + STORE_RANGELIST_ENTRY_SIZE]
+                if entry_buf == b"\x00" * STORE_RANGELIST_ENTRY_SIZE:
+                    continue
+                self.entries.append(c_vss.range_descriptor(entry_buf))
+
+            offset = header.next_offset
 
 
 class StoreBitmap:
@@ -512,6 +524,19 @@ class BlockDescriptor:
 
 
 # libvshadow_store_descriptor_read_buffer
+
+
+def _add_to_chain(chain: dict[int, int], offset: int) -> None:
+    """Add the block at ``offset`` to the ``chain`` of blocks read so far.
+
+    Raises an error if it is, or overlaps, a block already read: a chain that loops would be followed forever, and
+    blocks that overlap would give many times the data that the volume holds.
+    """
+    index = offset // BLOCK_SIZE
+    for other in (chain.get(i) for i in (index - 1, index, index + 1)):
+        if other is not None and abs(other - offset) < BLOCK_SIZE:
+            raise Error(f"VSS block chain comes back to the block at offset {other} (at offset {offset})")
+    chain[index] = offset
 
 
 def read_block(fh: BinaryIO, offset: int, struct: type[Structure]) -> tuple[Structure, bytes]:
