@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import os
 from typing import TYPE_CHECKING, BinaryIO
 
 from dissect.volume.disk.partition import Partition
@@ -8,6 +10,12 @@ from dissect.volume.exceptions import DiskError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+log = logging.getLogger(__name__)
+log.setLevel(os.getenv("DISSECT_LOG_MBR", "CRITICAL"))
+
+# Extended MBRs followed at most, each once (Linux reads at most 256 partitions of a disk)
+MAX_EXTENDED_MBRS = 256
 
 
 class MBR:
@@ -36,8 +44,15 @@ class MBR:
         self.partitions: list[Partition] = list(self._partitions(self.mbr, self.offset))
 
     def _partitions(
-        self, mbr: c_mbr.mbr_s, offset: int, num_start: int = 0, ebr_offset: int | None = None
+        self,
+        mbr: c_mbr.mbr_s,
+        offset: int,
+        num_start: int = 0,
+        ebr_offset: int | None = None,
+        seen: set[int] | None = None,
     ) -> Iterator[Partition]:
+        seen = set() if seen is None else seen
+
         for num, partition in enumerate(mbr.part):
             if partition.type == 0x00:
                 continue
@@ -45,15 +60,30 @@ class MBR:
             part_offset = offset + partition.sector_ofs * self.sector_size
 
             if partition.type in (0x05, 0x0F, 0x85):  # Extended
+                if partition.sector_size == 0:
+                    # An empty link ends the chain, as Linux reads it: some phones end theirs with start and size 0,
+                    # which would otherwise lead back to the first extended MBR
+                    continue
+
                 if not ebr_offset:
                     ebr_offset = part_offset
                 else:
                     # Chained extended MBRs are relative to the first one
                     part_offset = ebr_offset + partition.sector_ofs * self.sector_size
 
+                # Stop following the chain where it loops or grows too long, keeping the partitions already found,
+                # as Linux does
+                if part_offset in seen:
+                    log.warning("Extended partition chain loops back to the extended MBR at offset %d", part_offset)
+                    continue
+                if len(seen) >= MAX_EXTENDED_MBRS:
+                    log.warning("More than %d extended MBRs, the rest are not read", MAX_EXTENDED_MBRS)
+                    continue
+                seen.add(part_offset)
+
                 self.fh.seek(part_offset)
                 e_mbr = c_mbr.mbr_s(self.fh)
-                yield from self._partitions(e_mbr, part_offset, num_start + num, ebr_offset=ebr_offset)
+                yield from self._partitions(e_mbr, part_offset, num_start + num, ebr_offset=ebr_offset, seen=seen)
 
                 continue
 
