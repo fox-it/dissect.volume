@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import struct
 from typing import BinaryIO
 from uuid import UUID
 
@@ -47,6 +48,29 @@ def test_gpt_invalid(gpt: BinaryIO) -> None:
     buf = io.BytesIO(gpt.read(512) + 896 * b"\x00")
     with pytest.raises(disk.DiskError):
         GPT(buf)
+
+
+@pytest.mark.parametrize(
+    ("count", "size", "match"),
+    [
+        pytest.param(0xFFFFFFFF, 0, "entry size: 0", id="size-0"),
+        pytest.param(128, 100, "entry size: 100", id="size-100"),
+        pytest.param(1 << 20, 128, "array too large", id="count-2^20"),
+    ],
+)
+def test_gpt_entry_array_bounds(gpt: BinaryIO, count: int, size: int, match: str) -> None:
+    """Test that an entry size other than 128 x 2^n, or an entry array of more than 4 MiB, is refused before reading."""
+    data = bytearray(gpt.read())
+    struct.pack_into("<II", data, 512 + 80, count, size)  # partition_table_count, partition_entry_size
+    with pytest.raises(disk.DiskError, match=match):
+        GPT(io.BytesIO(bytes(data)))
+
+
+def test_gpt_no_entries(gpt: BinaryIO) -> None:
+    """Test that a header without entries is accepted whatever its entry size, and the MBR's own partitions are kept."""
+    data = bytearray(gpt.read())
+    struct.pack_into("<II", data, 512 + 80, 0, 0)  # partition_table_count, partition_entry_size
+    assert [part.type for part in GPT(io.BytesIO(bytes(data))).partitions] == [0x7]
 
 
 def test_hybrid_gpt(gpt_hybrid: BinaryIO) -> None:
